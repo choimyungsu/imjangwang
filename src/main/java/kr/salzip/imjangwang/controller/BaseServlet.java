@@ -1,0 +1,86 @@
+package kr.salzip.imjangwang.controller;
+
+import kr.salzip.imjangwang.dao.SiteConfigDao;
+import kr.salzip.imjangwang.service.CategoryService;
+import kr.salzip.imjangwang.util.AppConfig;
+import kr.salzip.imjangwang.util.CsrfUtil;
+import kr.salzip.imjangwang.util.WebUtil;
+
+import javax.servlet.ServletException;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 공개 화면 공통 부모. 뷰 렌더링·공통 모델 주입을 담당합니다.
+ */
+public abstract class BaseServlet extends HttpServlet {
+
+    private static final long serialVersionUID = 1L;
+
+    protected static final String VIEW = "/WEB-INF/views/";
+
+    private final SiteConfigDao configDao = new SiteConfigDao();
+    private final CategoryService categoryService = new CategoryService();
+
+    /** JSP 뷰 렌더링. 공통 모델(사이트 설정, 내비게이션)을 먼저 주입합니다. */
+    protected void render(HttpServletRequest req, HttpServletResponse resp, String viewPath)
+            throws ServletException, IOException {
+        injectCommon(req);
+        resp.setContentType("text/html; charset=UTF-8");
+        req.getRequestDispatcher(VIEW + viewPath + ".jsp").forward(req, resp);
+    }
+
+    /** 404 페이지 렌더링. */
+    protected void notFound(HttpServletRequest req, HttpServletResponse resp)
+            throws ServletException, IOException {
+        resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
+        injectCommon(req);
+        req.setAttribute("errorMessage", "요청하신 페이지를 찾을 수 없습니다.");
+        req.getRequestDispatcher("/WEB-INF/views/error/404.jsp").forward(req, resp);
+    }
+
+    private void injectCommon(HttpServletRequest req) {
+        Map<String, String> config = configDao.loadAll();
+        req.setAttribute("siteConfig", config);
+        req.setAttribute("siteName", config.get("site.name"));
+        req.setAttribute("siteTagline", config.get("site.tagline"));
+        req.setAttribute("siteDescription", config.get("site.description"));
+        req.setAttribute("siteBaseUrl", AppConfig.siteBaseUrl());
+        req.setAttribute("logoPath", WebUtil.mediaUrl(config.get("site.logo")));
+
+        // 상단 내비게이션: 루트 카테고리 + 하위 2단계
+        List<kr.salzip.imjangwang.model.Category> navRoots = categoryService.roots(true);
+        for (kr.salzip.imjangwang.model.Category root : navRoots) {
+            root.setChildren(categoryService.findByParent(root.getCategoryId(), true));
+        }
+        req.setAttribute("navRoots", navRoots);
+
+        // 검색어 유지
+        req.setAttribute("currentPath", req.getRequestURI());
+        req.setAttribute("currentQuery", req.getParameter("q"));
+
+        // 오늘 날짜 (신문형 지면 표기)
+        java.time.LocalDate today = java.time.LocalDate.now();
+        String[] week = {"월", "화", "수", "목", "금", "토", "일"};
+        req.setAttribute("todayText", today.format(java.time.format.DateTimeFormatter.ofPattern("yyyy.MM.dd"))
+                + " (" + week[today.getDayOfWeek().getValue() - 1] + ")");
+
+        // CSRF 토큰 (관리자 폼용으로도 사용)
+        req.setAttribute("csrfToken", CsrfUtil.token(req));
+    }
+
+    /** 페이지 번호 파싱 (1 이상). */
+    protected int page(HttpServletRequest req) {
+        int p = WebUtil.intParam(req, "page", 1);
+        return p < 1 ? 1 : p;
+    }
+
+    protected void cache(HttpServletResponse resp, int seconds) {
+        resp.setHeader("Cache-Control", "public, max-age=" + seconds);
+    }
+}

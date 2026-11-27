@@ -1,0 +1,41 @@
+# =====================================================================
+#  임장왕 (salzip.kr) — DB / 업로드 설정  예시 파일
+#  실제 값은 이 파일을 복사해서 db.properties 로 저장하세요.
+#    cp src/main/resources/db.properties.example src/main/resources/db.properties
+#  db.properties 는 .gitignore 에 포함되어 Git 에 올라가지 않습니다.
+#
+#  ▸ 운영(Cafe24)에서는 환경변수로 주입하는 것을 권장합니다.
+#      DB_URL / DB_USER / DB_PASSWORD   (환경변수가 있으면 이 파일보다 우선)
+# =====================================================================
+
+# ---- JDBC ----
+# Cafe24 MySQL 예시. 실제 호스트/DB명은 Cafe24 관리자에서 확인하세요.
+db.url=jdbc:mysql://localhost:3306/imjangwang?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Seoul&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+db.user=imjangwang
+db.password=CHANGE_ME
+# 드라이버: MySQL 8.x → com.mysql.cj.jdbc.Driver, MariaDB → org.mariadb.jdbc.Driver (미포함 시 MySQL 드라이버 사용)
+db.driver=com.mysql.cj.jdbc.Driver
+
+# ---- Connection Pool (HikariCP) ----
+db.pool.maximumPoolSize=10
+db.pool.minimumIdle=2
+db.pool.connectionTimeoutMs=10000
+db.pool.maxLifetimeMs=1800000
+
+# ---- 업로드 ----
+# 웹애플리케이션 배포 디렉터리 밖의 절대경로를 권장 (재배포 시 파일 보존)
+#   Linux 예: /home/hosting_users/계정/www/upload
+#   미지정 시 $CATALINA_BASE/imjangwang-upload 사용
+upload.base.dir=
+# 브라우저가 접근할 URL prefix (MediaServlet 이 처리)
+upload.url.prefix=/media
+# 허용 확장자
+upload.allow.ext=jpg,jpeg,png,gif,webp,pdf
+# 파일 1개 최대 크기 (byte) — 기본 15MB
+upload.max.size=15728640
+
+# ---- 사이트 ----
+# 관리자 세션 타임아웃(분)
+admin.session.timeout=30
+# 사이트 기본 URL (sitemap, OG 태그용). 끝에 / 없이
+site.base.url=https://salzip.kr

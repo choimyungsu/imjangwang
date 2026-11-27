@@ -1,0 +1,80 @@
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
+<%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
+<%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
+<c:set var="ctx" value="${pageContext.request.contextPath}" />
+<c:set var="isAdmin" value="${not empty loginAdmin}" />
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><c:choose><c:when test="${not empty pageTitle}"><c:out value="${pageTitle}"/> : <c:out value="${siteName}"/></c:when><c:otherwise><c:out value="${siteName}"/> : <c:out value="${siteTagline}"/></c:otherwise></c:choose></title>
+<meta name="description" content="<c:out value="${empty pageDescription ? siteDescription : pageDescription}"/>">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="<c:out value='${siteName}'/>">
+<meta property="og:title" content="<c:out value='${empty pageTitle ? siteName : pageTitle}'/>">
+<meta property="og:description" content="<c:out value='${empty pageDescription ? siteDescription : pageDescription}'/>">
+<meta property="og:url" content="<c:out value='${siteBaseUrl}'/>${pageContext.request.requestURI}">
+<c:if test="${not empty ogImage}">
+<meta property="og:image" content="<c:out value="${fn:startsWith(ogImage, 'http') ? ogImage : siteBaseUrl}"/><c:if test="${not fn:startsWith(ogImage, 'http')}"><c:out value="${ogImage}"/></c:if>">
+</c:if>
+<c:if test="${noindex}"><meta name="robots" content="noindex, nofollow"></c:if>
+<link rel="canonical" href="<c:out value='${siteBaseUrl}'/>${pageContext.request.requestURI}">
+<link rel="stylesheet" href="<c:out value='${ctx}'/>/assets/css/style.css">
+<link rel="alternate" type="application/xml" title="사이트맵" href="<c:out value='${ctx}'/>/sitemap.xml">
+<c:if test="${not empty siteConfig['site.analytics.id']}">
+<script async src="https://www.googletagmanager.com/gtag/js?id=<c:out value='${siteConfig["site.analytics.id"]}'/>"></script>
+</c:if>
+</head>
+<body>
+<a class="skip-link" href="#main-content">본문 바로가기</a>
+
+<header class="site-header" id="site-header">
+  <div class="wrap header-top">
+    <div class="brand">
+      <a class="brand-logo" href="<c:out value='${ctx}'/>/">
+        <c:choose>
+          <c:when test="${not empty logoPath}"><img src="<c:out value='${logoPath}'/>" alt="<c:out value='${siteName}'/>"></c:when>
+          <c:otherwise><c:out value="${siteName}"/></c:otherwise>
+        </c:choose>
+      </a>
+      <span class="brand-tagline"><c:out value="${siteTagline}"/></span>
+    </div>
+    <div class="header-tools">
+      <form class="search-form" action="<c:out value='${ctx}'/>/search" method="get" role="search">
+        <label for="top-search" class="skip-link">검색어</label>
+        <input type="search" id="top-search" name="q" value="<c:out value='${currentQuery}'/>" placeholder="지역·주제 검색" maxlength="100">
+        <button type="submit">검색</button>
+      </form>
+      <button type="button" class="menu-toggle" id="menu-toggle" aria-expanded="false" aria-controls="main-nav">메뉴</button>
+    </div>
+  </div>
+
+  <nav class="main-nav" id="main-nav" aria-label="주요 메뉴">
+    <div class="wrap">
+      <ul>
+        <li class="${fn:endsWith(currentPath, '/') or fn:endsWith(currentPath, '/home') ? 'is-active' : ''}">
+          <a href="<c:out value='${ctx}'/>/">홈</a>
+        </li>
+        <c:forEach var="root" items="${navRoots}">
+          <li class="${fn:contains(currentPath, '/category/') and fn:contains(currentPath, root.categorySlug) ? 'is-active' : ''}">
+            <a href="<c:out value='${ctx}'/>/category/<c:out value='${root.categorySlug}'/>"><c:out value="${root.categoryName}"/></a>
+            <c:if test="${not empty root.children}">
+              <div class="nav-sub">
+                <c:forEach var="child" items="${root.children}">
+                  <a href="<c:out value='${ctx}'/>/category/<c:out value='${child.categorySlug}'/>"><c:out value="${child.categoryName}"/></a>
+                </c:forEach>
+              </div>
+            </c:if>
+          </li>
+        </c:forEach>
+        <li class="${fn:contains(currentPath, '/news') ? 'is-active' : ''}">
+          <a href="<c:out value='${ctx}'/>/news">전체 소식</a>
+        </li>
+      </ul>
+    </div>
+  </nav>
+</header>
+
+<main id="main-content">

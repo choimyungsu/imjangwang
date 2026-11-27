@@ -1,21 +1,156 @@
-```txt
-npm install
-npm run dev
+# 임장왕 (salzip.kr)
+
+> 지역 개발 정보 아카이브 — 뉴스가 아니라 **이력**으로 봅니다.
+> 철도·도로·개발·부동산 이슈를 지역별·주제별로 축적하는 지역신문형 콘텐츠 CMS.
+
+- **도메인**: salzip.kr
+- **호스팅**: Cafe24 Tomcat (JSP/JSP/Servlet, WAR 배포)
+- **DB**: Cafe24 MySQL 호환 (utf8mb4)
+- **스택**: Java 8+ / JSP 2.3 / Servlet 4.0 (javax) / JSTL 1.2 / HikariCP / MySQL Connector-J / jBCrypt / jsoup
+
+---
+
+## 1. 현재 완료된 기능
+
+### 공개 화면 (비회원 열람)
+| URL | 화면 |
+|---|---|
+| `/` | 지역신문형 메인 (헤드라인 + 주요 뉴스 + 분야별 + 모니터링 주제 + 영상 + 인기) |
+| `/news` | 전체 소식 (유형 필터, 페이지네이션) |
+| `/category/{slug}` | 카테고리 (breadcrumb · 하위주제 · 유형필터 · 최신정보 · **과거 히스토리 타임라인**) |
+| `/topic/{slug}` | 모니터링 주제 (카테고리와 동일 뷰, 히스토리 강조) |
+| `/content/{id}` | 콘텐츠 상세 — 유형별 렌더링 (POST/YOUTUBE/IMAGE/GALLERY/LINK/DOCUMENT) + 관련 콘텐츠 + 이전·다음 + 변경 이력 |
+| `/search?q=` | 통합검색 (제목·본문·카테고리명·태그·출처 / 유형별 필터 / 인기 태그) |
+| `/sitemap.xml`, `/robots.txt` | SEO (관리자 영역 자동 제외) |
+| `/media/{yyyy}/{MM}/{file}` | 업로드 파일 서빙 (Range 지원, 웹루트 밖 저장) |
+
+### 관리자 (별도 로그인)
+| URL | 화면 |
+|---|---|
+| `/admin/login` | 로그인 (BCrypt, 5회 실패 시 10분 잠금, 세션 고정 방지) |
+| `/admin/dashboard` | 대시보드 (전체/이번달/모니터링/임시저장/누적조회 + 최근 업데이트 + 인기 + 작업 로그) |
+| `/admin/contents` | 콘텐츠 목록 (상태·유형·카테고리·키워드 필터, 게시/비공개/삭제) |
+| `/admin/contents/new`, `/edit?id=` | 콘텐츠 등록·수정 (유형 선택, 복수 카테고리, 태그, 드래그앤드롭 업로드, 유튜브 URL, PDF, 임시저장/게시/비공개, 메인·헤드라인 노출) |
+| `/admin/categories` | 카테고리 트리 (3단계, 모니터링·메인·숨김 플래그, 연결 콘텐츠 존재 시 삭제 차단) |
+| `/admin/categories/new`, `/edit?id=` | 카테고리 등록·수정 (상위 지정 시 depth 자동 계산, 슬러그 자동 생성) |
+| `/admin/settings` | 사이트 설정 + 비밀번호 변경 |
+| `/admin/upload` | 파일 업로드 API (AJAX, JSON 응답) |
+
+### 보안
+- **SQL Injection**: 모든 SQL을 DAO 내 `PreparedStatement` 로만 실행 (동적 IN 절은 플레이스홀더 생성)
+- **XSS**: 출력은 `<c:out>` / 입력 본문은 `HtmlSanitizer`(jsoup Safelist)로 저장 시 살균 — `script`, `iframe`, `on*`, `javascript:` 제거
+- **CSRF**: 세션 토큰 + `CsrfFilter`(관리자 상태변경 요청 검증), JS 업로드는 `X-CSRF-Token` 헤더
+- **파일 업로드**: 확장자 화이트리스트(jpg/jpeg/png/gif/webp/pdf), UUID 파일명, 경로 traversal 차단, 웹루트 밖 저장
+- **세션**: HttpOnly 쿠키, 로그인 시 세션 재발급(고정 공격 방지), 30분 타임아웃
+- **헤더**: CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, 관리자 `X-Robots-Tag: noindex`
+
+### 검증 완료 (E2E, Tomcat 9 + MariaDB 11.8 실측)
+- 공개 라우트 9종 200 OK, 관리자 라우트 8종 200 OK
+- 미인증 접근 → 302 `/admin/login?required=1`
+- 오답 비밀번호 401 / 정답 302 → 대시보드
+- CSRF 누락·위조 → 403
+- 콘텐츠 등록 → DB 반영 + 복수 카테고리(`is_primary`) + 태그 + 이력 + XSS 살균 확인
+- `.jsp` 업로드 시도 → 400 차단
+
+---
+
+## 2. 데이터 구조
+
+**11개 핵심 테이블** (`iw_` 접두사, utf8mb4)
+
+| 테이블 | 역할 |
+|---|---|
+| `iw_category` | 계층형 카테고리 (자기참조, depth, `is_monitoring`, `is_main`, 소프트 삭제) |
+| `iw_content` | 모든 유형 통합 콘텐츠 (POST/YOUTUBE/IMAGE/GALLERY/LINK/DOCUMENT, DRAFT/PUBLISHED/PRIVATE/DELETED) |
+| `iw_content_category` | 콘텐츠 ↔ 카테고리 N:M (`is_primary`) |
+| `iw_content_file` | 사진·PDF (content_id NULL = 임시 업로드) |
+| `iw_content_link` | 유튜브(video_id) · 외부 링크 |
+| `iw_tag`, `iw_content_tag` | 태그 |
+| `iw_admin` | 관리자 (BCrypt, fail_count, locked_until) |
+| `iw_admin_log` | 관리자 작업 로그 |
+| `iw_content_history` | 콘텐츠 변경 이력 (타임라인) |
+| `iw_site_config` | 사이트 설정 |
+| `iw_content_view` | 조회수 중복 방지 (content_id + viewer_key UNIQUE) |
+
+**업로드 파일**: DB에는 상대경로만 저장. 실제 파일은 `upload.base.dir` (권장: 웹루트 밖) → 재배포 시에도 보존.
+
+---
+
+## 3. 빌드 & 배포
+
+```bash
+mvn clean package                 # → target/imjangwang.war
 ```
 
-```txt
-npm run deploy
+| 상황 | 명령 |
+|---|---|
+| Tomcat 8.5 / 9 (javax) | `mvn clean package` (기본값) |
+| Tomcat 10 / 11 (jakarta) | `bash tools/migrate-jakarta.sh && mvn clean package -Pjakarta` |
+| JDK 17+ 로 빌드 | `mvn clean package -Dmaven.compiler.release=17` |
+
+**Cafe24 배포**
+1. DB 생성 후 `database/01_schema.sql` → `02_initial_data.sql` → `03_indexes.sql` 순서로 실행
+2. `db.properties.example` → `db.properties` 복사 후 접속정보 입력 (또는 `DB_URL`/`DB_USER`/`DB_PASSWORD` 환경변수)
+3. `target/imjangwang.war` 를 Cafe24 Tomcat webapps 에 업로드 (컨텍스트 루트로 올릴 경우 `ROOT.war`)
+4. **최초 로그인 후 즉시 비밀번호 변경**: `admin` / `Imjangwang!2026`
+
+자세한 절차는 `docs/deployment.md` 참고.
+
+---
+
+## 4. 미구현 / 다음 단계
+
+- 한글 FULLTEXT(ngram) 검색 전환 — 현재는 `LIKE` + 인덱스 (`database/03_indexes.sql` 주석 참고)
+- 관리자 2단계 인증(OTP), 관리자 계정 추가 UI
+- 이미지 리사이즈/썸네일 자동 생성 (현재 원본 서빙)
+- 콘텐츠 예약 발행 UI (스키마·쿼리는 `published_at <= NOW()` 로 이미 지원)
+- RSS 피드, 카테고리별 알림
+- 통계 대시보드(일별 조회 추이)
+
+---
+
+## 5. 프로젝트 구조
+
+```
+imjangwang/
+├── pom.xml                            # javax 기본 + -Pjakarta 프로파일
+├── database/                          # 01_schema / 02_initial_data / 03_indexes
+├── docs/                              # architecture / screen_spec / deployment
+├── tools/
+│   ├── make_thumbnails.py             # 자체 제작 SVG 썸네일 생성
+│   └── migrate-jakarta.sh             # Tomcat 10+ 전환
+└── src/main/
+    ├── java/kr/salzip/imjangwang/
+    │   ├── controller/                # Home·News·Category·Content·Search·Sitemap·Robots·Media
+    │   │   └── admin/                 # Login·Dashboard·CategoryManage·ContentManage·Upload·Settings
+    │   ├── service/                   # Content·Category·Auth·FileStorage
+    │   ├── dao/                       # SQL 은 여기에만 존재
+    │   ├── model/                     # Category·Content·ContentFile·ContentLink·Tag·Admin·History
+    │   ├── filter/                    # Encoding·SecurityHeader·AdminAuth·Csrf
+    │   └── util/                      # AppConfig·Db·WebUtil·Pager·CsrfUtil·YoutubeUtil·HtmlSanitizer
+    └── webapp/
+        ├── index.jsp                  # → /home 포워딩
+        ├── assets/{css,js,images}
+        └── WEB-INF/views/{common,home,category,content,search,admin,error}
 ```
 
-[For generating/synchronizing types based on your Worker configuration run](https://developers.cloudflare.com/workers/wrangler/commands/#types):
+---
 
-```txt
-npm run cf-typegen
-```
+## 6. 사용 가이드 (관리자)
 
-Pass the `CloudflareBindings` as generics when instantiation `Hono`:
+1. `/admin/login` → 로그인
+2. **카테고리 관리**: 분야(1단계) → 지역/노선(2단계) → 모니터링 주제(3단계). 주제에는 "모니터링" 체크
+3. **콘텐츠 관리 → 새 콘텐츠**:
+   - 유형 선택 → 제목/요약/본문 입력
+   - 카테고리 **복수 선택** (첫 번째가 대표)
+   - 파일 드래그앤드롭 업로드 → 자동 저장 후 연결
+   - 유튜브 URL 입력 시 영상 ID 자동 추출
+   - 상태를 `게시` 로 저장 → 공개 화면 즉시 반영
+4. 모든 등록·수정은 **변경 이력**으로 남아 `/topic/...` 하단 타임라인에 표시됩니다.
 
-```ts
-// src/index.ts
-const app = new Hono<{ Bindings: CloudflareBindings }>()
-```
+---
+
+## 7. 라이선스 / 자산
+
+- 썸네일 19종은 `tools/make_thumbnails.py` 로 생성한 자체 제작 SVG (외부 스톡 이미지 미사용)
+- 콘텐츠 본문의 예시 데이터는 개발용 시드이며 실제 운영 시 교체 필요

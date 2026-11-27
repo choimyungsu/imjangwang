@@ -1,0 +1,51 @@
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
+<%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
+<%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
+<c:set var="ctx" value="${pageContext.request.contextPath}" />
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title><c:out value="${pageTitle}"/> : 관리자 : <c:out value="${siteName}"/></title>
+<link rel="stylesheet" href="<c:out value='${ctx}'/>/assets/css/style.css">
+</head>
+<body class="admin-body">
+<div class="admin-shell">
+
+  <aside class="admin-side">
+    <a class="brand" href="<c:out value='${ctx}'/>/admin/dashboard">
+      <c:out value="${siteName}"/>
+      <span>CONTENT ADMIN</span>
+    </a>
+    <nav aria-label="관리자 메뉴">
+      <a href="<c:out value='${ctx}'/>/admin/dashboard" class="${activeMenu eq 'dashboard' ? 'is-active' : ''}">대시보드</a>
+      <a href="<c:out value='${ctx}'/>/admin/contents" class="${activeMenu eq 'contents' ? 'is-active' : ''}">콘텐츠 관리</a>
+      <a href="<c:out value='${ctx}'/>/admin/categories" class="${activeMenu eq 'categories' ? 'is-active' : ''}">카테고리 관리</a>
+      <a href="<c:out value='${ctx}'/>/admin/settings" class="${activeMenu eq 'settings' ? 'is-active' : ''}">사이트 설정</a>
+      <a href="<c:out value='${ctx}'/>/" target="_blank" rel="noopener">사이트 보기 &#8599;</a>
+      <a href="<c:out value='${ctx}'/>/admin/logout">로그아웃</a>
+    </nav>
+    <div class="side-foot">
+      임장왕 CMS<br>JSP / Servlet / MySQL
+    </div>
+  </aside>
+
+  <div class="admin-main">
+    <header class="admin-top">
+      <h1><c:out value="${pageTitle}"/></h1>
+      <div class="who">
+        <span><c:out value="${loginAdmin.adminName}"/> (<c:out value="${loginAdmin.loginId}"/>)</span>
+        <a class="btn btn-sm" href="<c:out value='${ctx}'/>/admin/logout">로그아웃</a>
+      </div>
+    </header>
+
+    <div class="admin-content">
+      <c:if test="${not empty flashMessage}">
+        <div class="flash flash-ok" role="status"><c:out value="${flashMessage}"/></div>
+      </c:if>
+      <c:if test="${not empty flashError}">
+        <div class="flash flash-err" role="alert"><c:out value="${flashError}"/></div>
+      </c:if>

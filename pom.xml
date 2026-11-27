@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>kr.salzip</groupId>
+    <artifactId>imjangwang</artifactId>
+    <version>1.0.0</version>
+    <packaging>war</packaging>
+
+    <name>imjangwang</name>
+    <description>임장왕 (salzip.kr) - 지역 개발 정보 아카이브 / 지역신문형 콘텐츠 CMS</description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <!-- Cafe24 Tomcat 9 + JDK 8/11 기본값. JDK 17 이상이면 -Dmaven.compiler.release=17 -->
+        <maven.compiler.release>8</maven.compiler.release>
+
+        <!-- 기본 프로파일: javax (Tomcat 8.5 / 9) -->
+        <servlet.api.group>javax.servlet</servlet.api.group>
+        <servlet.api.artifact>javax.servlet-api</servlet.api.artifact>
+        <servlet.api.version>4.0.1</servlet.api.version>
+        <jsp.api.group>javax.servlet.jsp</jsp.api.group>
+        <jsp.api.artifact>javax.servlet.jsp-api</jsp.api.artifact>
+        <jsp.api.version>2.3.3</jsp.api.version>
+        <jstl.group>javax.servlet</jstl.group>
+        <jstl.artifact>jstl</jstl.artifact>
+        <jstl.version>1.2</jstl.version>
+    </properties>
+
+    <dependencies>
+        <!-- ===== Servlet / JSP API (컨테이너 제공) ===== -->
+        <dependency>
+            <groupId>${servlet.api.group}</groupId>
+            <artifactId>${servlet.api.artifact}</artifactId>
+            <version>${servlet.api.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>${jsp.api.group}</groupId>
+            <artifactId>${jsp.api.artifact}</artifactId>
+            <version>${jsp.api.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- ===== JSTL ===== -->
+        <dependency>
+            <groupId>${jstl.group}</groupId>
+            <artifactId>${jstl.artifact}</artifactId>
+            <version>${jstl.version}</version>
+        </dependency>
+
+        <!-- ===== JDBC 드라이버 (MySQL / MariaDB 호환) ===== -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <version>8.4.0</version>
+        </dependency>
+
+        <!-- ===== JDBC Connection Pool ===== -->
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <version>4.0.3</version>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-jdk14</artifactId>
+            <version>1.7.36</version>
+        </dependency>
+
+        <!-- ===== 비밀번호 해시 (BCrypt) ===== -->
+        <dependency>
+            <groupId>org.mindrot</groupId>
+            <artifactId>jbcrypt</artifactId>
+            <version>0.4</version>
+        </dependency>
+
+        <!-- ===== HTML Sanitizer (본문 XSS 방어) ===== -->
+        <dependency>
+            <groupId>org.jsoup</groupId>
+            <artifactId>jsoup</artifactId>
+            <version>1.17.2</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>imjangwang</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <encoding>UTF-8</encoding>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-war-plugin</artifactId>
+                <version>3.4.0</version>
+                <configuration>
+                    <warSourceDirectory>src/main/webapp</warSourceDirectory>
+                    <failOnMissingWebXml>false</failOnMissingWebXml>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!--
+          Tomcat 10 / 11 (Jakarta EE 9+) 용 빌드.
+            mvn clean package -Pjakarta
+          주의: JSP 파일의 JSTL taglib URI 도 함께 교체해야 합니다.
+            JSTL 1.2  : http://java.sun.com/jsp/jstl/core
+            JSTL 3.0  : jakarta.tags.core
+          tools/migrate-jakarta.sh 스크립트가 두 작업을 모두 처리합니다.
+        -->
+        <profile>
+            <id>jakarta</id>
+            <properties>
+                <servlet.api.group>jakarta.servlet</servlet.api.group>
+                <servlet.api.artifact>jakarta.servlet-api</servlet.api.artifact>
+                <servlet.api.version>6.0.0</servlet.api.version>
+                <jsp.api.group>jakarta.servlet.jsp</jsp.api.group>
+                <jsp.api.artifact>jakarta.servlet.jsp-api</jsp.api.artifact>
+                <jsp.api.version>3.1.1</jsp.api.version>
+                <jstl.group>org.glassfish.web</jstl.group>
+                <jstl.artifact>jakarta.servlet.jsp.jstl</jstl.artifact>
+                <jstl.version>3.0.1</jstl.version>
+                <maven.compiler.release>11</maven.compiler.release>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>jakarta.servlet.jsp.jstl</groupId>
+                    <artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
+                    <version>3.0.0</version>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
+</project>
