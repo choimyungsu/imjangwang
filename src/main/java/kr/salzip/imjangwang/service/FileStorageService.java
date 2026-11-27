@@ -3,6 +3,7 @@ package kr.salzip.imjangwang.service;
 import kr.salzip.imjangwang.dao.ContentFileDao;
 import kr.salzip.imjangwang.model.ContentFile;
 import kr.salzip.imjangwang.util.AppConfig;
+import kr.salzip.imjangwang.util.MultipartUtil;
 
 import javax.servlet.http.Part;
 
@@ -76,16 +77,13 @@ public class FileStorageService {
      * @return 저장된 ContentFile (fileId 채워짐)
      */
     public ContentFile store(Part part) throws IOException {
-        String submitted = part.getSubmittedFileName();
+        // Servlet 3.1 의 Part.getSubmittedFileName() 대신 자체 파서 사용 (Servlet 3.0 호환)
+        String submitted = MultipartUtil.getSubmittedFileName(part);
         if (submitted == null || submitted.trim().isEmpty()) {
             return null;
         }
         // 브라우저별 전체경로 제거
-        String original = submitted.replace('\\', '/');
-        int slash = original.lastIndexOf('/');
-        if (slash >= 0) {
-            original = original.substring(slash + 1);
-        }
+        String original = MultipartUtil.stripPath(submitted);
         if (!allowedExtension(original)) {
             throw new IOException("허용되지 않는 파일 형식입니다: " + original);
         }

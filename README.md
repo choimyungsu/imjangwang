@@ -4,9 +4,9 @@
 > 철도·도로·개발·부동산 이슈를 지역별·주제별로 축적하는 지역신문형 콘텐츠 CMS.
 
 - **도메인**: salzip.kr
-- **호스팅**: Cafe24 Tomcat (JSP/JSP/Servlet, WAR 배포)
-- **DB**: Cafe24 MySQL 호환 (utf8mb4)
-- **스택**: Java 8+ / JSP 2.3 / Servlet 4.0 (javax) / JSTL 1.2 / HikariCP / MySQL Connector-J / jBCrypt / jsoup
+- **호스팅**: Cafe24 Tomcat (WAR 배포)
+- **서버 환경 (확정)**: Tomcat **8.5.x** / JSP **2.3** / Servlet **3.0** / JDK **8** / MariaDB **10.1.x** / UTF-8
+- **스택**: Java 8 / JSP 2.3 / Servlet 3.0 (javax) / JSTL 1.2 / HikariCP 4.0.3 / MariaDB Connector-J 2.7.x / jBCrypt / jsoup
 
 ---
 
@@ -44,8 +44,8 @@
 - **세션**: HttpOnly 쿠키, 로그인 시 세션 재발급(고정 공격 방지), 30분 타임아웃
 - **헤더**: CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, 관리자 `X-Robots-Tag: noindex`
 
-### 검증 완료 (E2E, Tomcat 9 + MariaDB 11.8 실측)
-- 공개 라우트 9종 200 OK, 관리자 라우트 8종 200 OK
+### 검증 완료 (E2E, **Tomcat 8.5.100 + JDK 8.0_514** 실측)
+- 공개 라우트 9종 200 OK, 카테고리·주제 12종 200 OK, 관리자 라우트 8종 200 OK
 - 미인증 접근 → 302 `/admin/login?required=1`
 - 오답 비밀번호 401 / 정답 302 → 대시보드
 - CSRF 누락·위조 → 403
@@ -84,9 +84,10 @@ mvn clean package                 # → target/imjangwang.war
 
 | 상황 | 명령 |
 |---|---|
-| Tomcat 8.5 / 9 (javax) | `mvn clean package` (기본값) |
+| **Cafe24 배포용 (기본값)** | `mvn clean package` — Servlet 3.0 / source·target 1.8 |
+| JDK 8 API 엄격 검증 (로컬, JDK 9+) | `mvn clean package -Pstrict8` |
+| MySQL 드라이버로 빌드 | `mvn clean package -Pmysql` |
 | Tomcat 10 / 11 (jakarta) | `bash tools/migrate-jakarta.sh && mvn clean package -Pjakarta` |
-| JDK 17+ 로 빌드 | `mvn clean package -Dmaven.compiler.release=17` |
 
 **Cafe24 배포**
 1. DB 생성 후 `database/01_schema.sql` → `02_initial_data.sql` → `03_indexes.sql` 순서로 실행

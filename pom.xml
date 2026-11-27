@@ -15,19 +15,40 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-        <!-- Cafe24 Tomcat 9 + JDK 8/11 기본값. JDK 17 이상이면 -Dmaven.compiler.release=17 -->
-        <maven.compiler.release>8</maven.compiler.release>
+
+        <!--
+          ■ 대상 환경 (Cafe24 Tomcat 호스팅 확정값)
+              Tomcat 8.5.x / JSP 2.3 / Servlet 3.0 / JDK 8 / MariaDB 10.1.x / UTF-8
+
+          ■ 컴파일러 설정에 release 대신 source/target 을 쓰는 이유
+              -Dmaven.compiler.release=8 은 JDK 9+ 에서만 동작합니다.
+              Cafe24 의 JDK 8 환경에서도 그대로 `mvn package` 가 되도록
+              source/target 1.8 을 기본값으로 둡니다. (JDK 8 javac 와 호환)
+              JDK 9+ 에서 API 사용 실수를 엄격히 검사하려면:
+                  mvn clean package -Pstrict8
+        -->
+        <maven.compiler.source>1.8</maven.compiler.source>
+        <maven.compiler.target>1.8</maven.compiler.target>
 
         <!-- 기본 프로파일: javax (Tomcat 8.5 / 9) -->
         <servlet.api.group>javax.servlet</servlet.api.group>
         <servlet.api.artifact>javax.servlet-api</servlet.api.artifact>
-        <servlet.api.version>4.0.1</servlet.api.version>
+        <!-- Tomcat 8.5 는 Servlet 3.1 구현이지만, Cafe24 표기(Servlet 3.0)에 맞춰
+             3.0.1 API 로 컴파일합니다. => 3.1 전용 API 사용 시 컴파일 단계에서 차단됨 -->
+        <servlet.api.version>3.0.1</servlet.api.version>
         <jsp.api.group>javax.servlet.jsp</jsp.api.group>
         <jsp.api.artifact>javax.servlet.jsp-api</jsp.api.artifact>
         <jsp.api.version>2.3.3</jsp.api.version>
         <jstl.group>javax.servlet</jstl.group>
         <jstl.artifact>jstl</jstl.artifact>
         <jstl.version>1.2</jstl.version>
+
+        <!-- ===== JDBC 드라이버 기본값: MariaDB 10.1.x =====
+             MariaDB Connector/J 2.7.x : Java 8 호환 (3.x 는 Java 8 미지원)
+             드라이버 클래스 org.mariadb.jdbc.Driver / URL jdbc:mariadb:// -->
+        <jdbc.driver.group>org.mariadb.jdbc</jdbc.driver.group>
+        <jdbc.driver.artifact>mariadb-java-client</jdbc.driver.artifact>
+        <jdbc.driver.version>2.7.12</jdbc.driver.version>
     </properties>
 
     <dependencies>
@@ -52,11 +73,14 @@
             <version>${jstl.version}</version>
         </dependency>
 
-        <!-- ===== JDBC 드라이버 (MySQL / MariaDB 호환) ===== -->
+        <!-- ===== JDBC 드라이버 (MariaDB 10.1.x 대상) =====
+             MariaDB Connector/J 2.7.x = Java 8 호환 + MariaDB 10.1/10.2/… 지원
+             org.mariadb.jdbc.Driver  /  jdbc:mariadb://
+             MySQL Connector/J 를 쓰려면:  mvn clean package -Pmysql -->
         <dependency>
-            <groupId>com.mysql</groupId>
-            <artifactId>mysql-connector-j</artifactId>
-            <version>8.4.0</version>
+            <groupId>${jdbc.driver.group}</groupId>
+            <artifactId>${jdbc.driver.artifact}</artifactId>
+            <version>${jdbc.driver.version}</version>
         </dependency>
 
         <!-- ===== JDBC Connection Pool ===== -->
@@ -111,6 +135,48 @@
 
     <profiles>
         <!--
+          JDK 8 API 엄격 검증 (로컬 전용).
+            mvn clean package -Pstrict8
+          javac 의 release 8 옵션으로 컴파일하므로 JDK 9+ 에서만 동작합니다.
+          JAVA_HOME 이 JDK 9+ 일 때, JDK 8 에 없는 API(예: List.of, isBlank,
+          Part.getSubmittedFileName, setContentLengthLong) 사용을 컴파일 단계에서 잡아냅니다.
+          Cafe24 배포용 WAR 는 기본 빌드(source/target 1.8)로 만들어도 결과물은 동일합니다.
+        -->
+        <profile>
+            <id>strict8</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <version>3.13.0</version>
+                        <configuration>
+                            <release>8</release>
+                            <encoding>UTF-8</encoding>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!--
+          MySQL Connector/J 로 빌드 (MariaDB 드라이버 대신).
+            mvn clean package -Pmysql
+          DB 서버가 MySQL 5.7/8.x 이고 Cafe24 가 MySQL 드라이버를 요구할 때 사용합니다.
+          이 경우 db.properties 의 db.driver / db.url 도 함께 바꿔야 합니다.
+            db.driver=com.mysql.cj.jdbc.Driver
+            db.url=jdbc:mysql://...
+        -->
+        <profile>
+            <id>mysql</id>
+            <properties>
+                <jdbc.driver.group>com.mysql</jdbc.driver.group>
+                <jdbc.driver.artifact>mysql-connector-j</jdbc.driver.artifact>
+                <jdbc.driver.version>8.4.0</jdbc.driver.version>
+            </properties>
+        </profile>
+
+        <!--
           Tomcat 10 / 11 (Jakarta EE 9+) 용 빌드.
             mvn clean package -Pjakarta
           주의: JSP 파일의 JSTL taglib URI 도 함께 교체해야 합니다.
@@ -130,7 +196,9 @@
                 <jstl.group>org.glassfish.web</jstl.group>
                 <jstl.artifact>jakarta.servlet.jsp.jstl</jstl.artifact>
                 <jstl.version>3.0.1</jstl.version>
-                <maven.compiler.release>11</maven.compiler.release>
+                <!-- release 를 쓰지 않고 source/target 으로 지정 (기본 프로퍼티 상속과 충돌 방지) -->
+                <maven.compiler.source>11</maven.compiler.source>
+                <maven.compiler.target>11</maven.compiler.target>
             </properties>
             <dependencies>
                 <dependency>

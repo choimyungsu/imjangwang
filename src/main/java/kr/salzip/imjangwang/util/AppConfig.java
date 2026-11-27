@@ -46,8 +46,39 @@ public final class AppConfig {
         cfg.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");
         cfg.addDataSourceProperty("useServerPrepStmts", "true");
 
+        // ── 타임존 고정 ────────────────────────────────────────────────
+        // Java(LocalDateTime.now / Timestamp)와 DB(NOW() / CURRENT_TIMESTAMP)가
+        // 서로 다른 타임존을 쓰면 published_at 이 미래로 저장되어
+        // 공개 조건(published_at <= NOW())이 항상 거짓 → 발행 즉시 404 가 됩니다.
+        //   예) JVM Asia/Seoul(KST) + DB 세션 UTC → +9시간 미래로 기록
+        // 커넥션을 만들 때마다 DB 세션 time_zone 을 JVM 과 같은 오프셋으로 맞춥니다.
+        // (오프셋 표기는 mysql.time_zone_name 테이블이 없어도 동작하므로
+        //  공유 호스팅에서도 안전합니다)
+        cfg.setConnectionInitSql("SET time_zone = '" + sessionTimeZoneOffset() + "'");
+
         dataSource = new HikariDataSource(cfg);
         loaded = true;
+    }
+
+    /**
+     * DB 세션에 적용할 타임존 오프셋 문자열을 계산합니다.
+     *
+     * <p>{@code db.session.timezone} 이 설정되어 있으면 그 값을 그대로 사용하고
+     * (예: {@code +09:00}), 없으면 JVM 기본 타임존의 현재 오프셋을 사용합니다.
+     * 한국은 서머타임이 없어 연중 {@code +09:00} 입니다.</p>
+     */
+    static String sessionTimeZoneOffset() {
+        String configured = prop("DB_SESSION_TIMEZONE", "db.session.timezone");
+        if (configured != null && !configured.isEmpty()) {
+            return configured;
+        }
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        int offsetMs = tz.getOffset(System.currentTimeMillis());
+        int totalMinutes = offsetMs / 60000;
+        int hours = totalMinutes / 60;
+        int minutes = Math.abs(totalMinutes % 60);
+        char sign = hours < 0 ? '-' : '+';
+        return String.format("%c%02d:%02d", sign, Math.abs(hours), minutes);
     }
 
     private static void loadProperties() {

@@ -1,14 +1,37 @@
 # 배포 가이드 (Cafe24 Tomcat)
 
-## 0. 사전 확인 (개발 착수 전 필수)
+## 0. 대상 서버 환경 (확정)
 
-Cafe24 관리자에서 아래 값을 확인해야 `pom.xml`·JDBC 드라이버·URL Rewrite 전략을 확정할 수 있습니다.
+이 프로젝트는 아래 Cafe24 환경에 맞춰 빌드·검증되었습니다.
 
-| 항목 | 확인 위치 | 영향 |
+| 항목 | 확정값 | 코드 반영 |
 |---|---|---|
-| Tomcat 버전 | 호스팅 관리 > 서버 정보 | 9 이하 → `javax` / 10 이상 → `jakarta` |
-| JDK 버전 | 동일 | 8 / 11 / 17 — `maven.compiler.release` |
-| MySQL 버전 | DB 관리 | 드라이버·문법 |
+| WAS | **Tomcat 8.5.x** | `web.xml` → `version="3.0"` (4.0 은 Tomcat 9+ 전용, 8.5 에서 기동 실패) |
+| Servlet | **3.0** | `javax.servlet-api:3.0.1` (provided) |
+| JSP | **2.3** | `javax.servlet.jsp-api:2.3.3` (provided) |
+| JDK | **8** | `maven.compiler.source/target = 1.8` |
+| DB | **MariaDB 10.1.x** | `org.mariadb.jdbc:mariadb-java-client:2.7.12` / `jdbc:mariadb://` |
+| 문자셋 | **UTF-8 / utf8mb4** | DB·테이블·커넥션·JSP·필터 4중 고정 |
+
+### Servlet 3.0 제약으로 제거한 API
+
+Tomcat 8.5 는 내부적으로 Servlet 3.1 을 구현하지만, 3.0 API 로 컴파일해 3.1 전용 API 사용을 원천 차단했습니다.
+
+| 제거한 API | 대체 구현 |
+|---|---|
+| `Part.getSubmittedFileName()` (3.1) | `util/MultipartUtil` — `Content-Disposition` 직접 파싱 (RFC 5987 `filename*=UTF-8''` 지원, 한글 파일명 보존) |
+| `HttpServletResponse.setContentLengthLong(long)` (3.1) | `MediaServlet.setLength()` — `setContentLength(int)`, 2GB 초과 시 헤더 생략 |
+
+### 타임존 주의 (필수)
+
+DB 세션 타임존과 JVM 타임존이 다르면 **발행한 콘텐츠가 즉시 404** 가 됩니다
+(`published_at` 이 미래로 기록되어 `published_at <= NOW()` 조건이 항상 거짓).
+`AppConfig` 가 커넥션 생성 시 `SET time_zone = '+09:00'` 을 실행해 자동으로 맞춥니다.
+서버가 UTC 라면 `db.session.timezone` 설정으로 조정하세요.
+
+| 항목 | 확인 위치 | 비고 |
+|---|---|---|
+| DB 호스트/DB명/계정 | DB 관리 | `db.properties` |
 | DB 호스트/DB명/계정 | DB 관리 | `db.properties` |
 | DB 접근 IP | DB 관리 | 외부 접속 시 허용 IP 등록 |
 | WAR 배포 방식 | 호스팅 관리 | FTP 업로드 / 자동 배포 |
@@ -54,11 +77,9 @@ export CATALINA_OPTS="$CATALINA_OPTS \
 ## 3. 빌드
 
 ```bash
-mvn clean package                     # javax (Tomcat 8.5/9)
-# Tomcat 10+ :
-bash tools/migrate-jakarta.sh && mvn clean package -Pjakarta
-# JDK 17 :
-mvn clean package -Dmaven.compiler.release=17
+mvn clean package               # Cafe24 배포용 (Servlet 3.0 / source·target 1.8)
+mvn clean package -Pstrict8     # JDK 8 API 엄격 검증 (JDK 9+ 로컬에서만)
+mvn clean package -Pmysql       # MySQL Connector/J 로 교체 빌드
 ```
 
 산출물: `target/imjangwang.war`

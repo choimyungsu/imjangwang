@@ -5,37 +5,66 @@
 #  db.properties 는 .gitignore 에 포함되어 Git 에 올라가지 않습니다.
 #
 #  ▸ 운영(Cafe24)에서는 환경변수로 주입하는 것을 권장합니다.
-#      DB_URL / DB_USER / DB_PASSWORD   (환경변수가 있으면 이 파일보다 우선)
+#      DB_URL / DB_USER / DB_PASSWORD / DB_DRIVER / UPLOAD_BASE_DIR
+#      (환경변수 > 시스템 프로퍼티 > 이 파일 순으로 우선 적용)
+#
+#  ▸ 대상 환경: Tomcat 8.5.x / Servlet 3.0 / JSP 2.3 / JDK 8 / MariaDB 10.1.x / UTF-8
 # =====================================================================
 
-# ---- JDBC ----
-# Cafe24 MySQL 예시. 실제 호스트/DB명은 Cafe24 관리자에서 확인하세요.
-db.url=jdbc:mysql://localhost:3306/imjangwang?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Seoul&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+# ---------------------------------------------------------------------
+#  JDBC 접속 정보
+# ---------------------------------------------------------------------
+# [권장] MariaDB Connector/J 2.7.x  (Java 8 호환, MariaDB 10.1 지원)
+#   기본 빌드에 포함되어 있습니다: org.mariadb.jdbc:mariadb-java-client:2.7.x
+db.url=jdbc:mariadb://localhost:3306/imjangwang?useUnicode=true&characterEncoding=UTF-8&useServerPrepStmts=true&cachePrepStmts=true
 db.user=imjangwang
 db.password=CHANGE_ME
-# 드라이버: MySQL 8.x → com.mysql.cj.jdbc.Driver, MariaDB → org.mariadb.jdbc.Driver (미포함 시 MySQL 드라이버 사용)
-db.driver=com.mysql.cj.jdbc.Driver
+db.driver=org.mariadb.jdbc.Driver
 
-# ---- Connection Pool (HikariCP) ----
+# [대안 1] MySQL Connector/J 8.x 로 빌드한 경우 (-Pmysql)
+#   주의: MariaDB 10.1 서버에 MySQL 8 드라이버를 붙이면 인증/타임존 옵션이 필요합니다.
+#   allowPublicKeyRetrieval 은 MySQL 8 기본 인증(caching_sha2_password) 전용입니다.
+#db.url=jdbc:mysql://localhost:3306/imjangwang?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Seoul&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+#db.driver=com.mysql.cj.jdbc.Driver
+
+# [대안 2] MySQL Connector/J 5.1.x (JDK 8 + 구형 MySQL/MariaDB 조합)
+#db.url=jdbc:mysql://localhost:3306/imjangwang?useUnicode=true&characterEncoding=UTF-8&useSSL=false
+#db.driver=com.mysql.jdbc.Driver
+
+#  ▸ Cafe24 관리자 화면의 "MySQL Host / DB명 / 계정" 값을 그대로 사용하세요.
+#    대개 localhost:3306 이지만, 별도 호스트로 안내되는 경우도 있습니다.
+#  ▸ characterEncoding=UTF-8 을 반드시 유지해야 한글이 깨지지 않습니다.
+#    (DB/테이블/커넥션 3단계 모두 utf8mb4 로 맞춰져 있습니다)
+
+# ---------------------------------------------------------------------
+#  Connection Pool (HikariCP)
+# ---------------------------------------------------------------------
+#  Cafe24 공유 호스팅은 DB 동시 연결 수 제한이 있습니다. 10 을 넘기지 마세요.
 db.pool.maximumPoolSize=10
 db.pool.minimumIdle=2
 db.pool.connectionTimeoutMs=10000
 db.pool.maxLifetimeMs=1800000
 
-# ---- 업로드 ----
-# 웹애플리케이션 배포 디렉터리 밖의 절대경로를 권장 (재배포 시 파일 보존)
-#   Linux 예: /home/hosting_users/계정/www/upload
-#   미지정 시 $CATALINA_BASE/imjangwang-upload 사용
+# ---------------------------------------------------------------------
+#  업로드
+# ---------------------------------------------------------------------
+#  ★ 반드시 웹애플리케이션 배포 디렉터리(webapps/imjangwang) 밖의 절대경로를 사용하세요.
+#    WAR 를 재배포하면 webapps 내부 파일은 삭제되므로 업로드 파일이 사라집니다.
+#      Linux 예: /home/hosting_users/계정명/www/upload
+#    미지정 시 $CATALINA_BASE/imjangwang-upload 를 사용합니다.
 upload.base.dir=
-# 브라우저가 접근할 URL prefix (MediaServlet 이 처리)
+#  브라우저가 접근할 URL prefix (MediaServlet 이 /media/* 를 처리)
 upload.url.prefix=/media
-# 허용 확장자
+#  허용 확장자 (이 목록에 없는 파일은 업로드 거부)
 upload.allow.ext=jpg,jpeg,png,gif,webp,pdf
-# 파일 1개 최대 크기 (byte) — 기본 15MB
+#  파일 1개 최대 크기 (byte) — 기본 15MB
+#  ※ UploadServlet 의 @MultipartConfig(maxFileSize) 보다 작게 두세요.
 upload.max.size=15728640
 
-# ---- 사이트 ----
-# 관리자 세션 타임아웃(분)
+# ---------------------------------------------------------------------
+#  사이트
+# ---------------------------------------------------------------------
+#  관리자 세션 타임아웃(분)
 admin.session.timeout=30
-# 사이트 기본 URL (sitemap, OG 태그용). 끝에 / 없이
+#  사이트 기본 URL (sitemap.xml / OG 태그 / canonical). 끝에 / 없이
 site.base.url=https://salzip.kr

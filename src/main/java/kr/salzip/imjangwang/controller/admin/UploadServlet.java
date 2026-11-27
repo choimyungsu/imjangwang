@@ -2,6 +2,7 @@ package kr.salzip.imjangwang.controller.admin;
 
 import kr.salzip.imjangwang.model.ContentFile;
 import kr.salzip.imjangwang.service.FileStorageService;
+import kr.salzip.imjangwang.util.MultipartUtil;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.MultipartConfig;
@@ -41,7 +42,8 @@ public class UploadServlet extends AdminBaseServlet {
             StringBuilder json = new StringBuilder("[");
             boolean first = true;
             for (Part part : parts) {
-                if (part.getSubmittedFileName() == null) {
+                // Servlet 3.1 의 getSubmittedFileName() 대신 자체 파서 사용 (Servlet 3.0 호환)
+                if (MultipartUtil.getSubmittedFileName(part) == null) {
                     continue;
                 }
                 ContentFile cf = storage.store(part);

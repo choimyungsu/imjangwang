@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<web-app xmlns="http://xmlns.jcp.org/xml/ns/javaee"
+<!--
+  대상 환경: Tomcat 8.5.x / Servlet 3.0 / JSP 2.3 / JDK 8
+  ※ version="4.0" 은 Tomcat 9 이상 전용이므로 Tomcat 8.5 에서는 기동 실패합니다.
+    반드시 3.0 스키마(java.sun.com 네임스페이스)를 사용합니다.
+-->
+<web-app xmlns="http://java.sun.com/xml/ns/javaee"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://xmlns.jcp.org/xml/ns/javaee
-                             http://xmlns.jcp.org/xml/ns/javaee/web-app_4_0.xsd"
-         version="4.0">
+         xsi:schemaLocation="http://java.sun.com/xml/ns/javaee
+                             http://java.sun.com/xml/ns/javaee/web-app_3_0.xsd"
+         version="3.0">
 
     <display-name>imjangwang</display-name>
 

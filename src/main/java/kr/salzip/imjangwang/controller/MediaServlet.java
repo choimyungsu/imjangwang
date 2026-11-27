@@ -20,6 +20,10 @@ import java.nio.file.Files;
  * URL: /media/{yyyy}/{MM}/{file}
  *
  * <p>Range 요청(PDF 뷰어 대응)과 캐시 헤더를 지원합니다.</p>
+ *
+ * <p><b>Servlet 3.0 호환</b>: {@code setContentLengthLong(long)} 은 Servlet 3.1 API 이므로
+ * 사용하지 않고, int 범위를 넘는 파일은 Content-Length 를 생략한 채 청크 전송합니다
+ * (HTTP/1.1 에서는 연결 종료 또는 chunked 로 정상 처리됩니다).</p>
  */
 @WebServlet(name = "MediaServlet", urlPatterns = {"/media/*"})
 public class MediaServlet extends HttpServlet {
@@ -27,6 +31,21 @@ public class MediaServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
 
     private final FileStorageService storage = new FileStorageService();
+
+    /**
+     * Servlet 3.0 호환 Content-Length 설정.
+     * int 범위를 넘으면 헤더를 생략하고 false 를 반환합니다.
+     */
+    private static boolean setLength(HttpServletResponse resp, long length) {
+        if (length < 0) {
+            return false;
+        }
+        if (length > Integer.MAX_VALUE) {
+            return false; // 2GB 초과: Content-Length 생략 (chunked/stream)
+        }
+        resp.setContentLength((int) length);
+        return true;
+    }
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp)
@@ -60,7 +79,7 @@ public class MediaServlet extends HttpServlet {
             return;
         }
 
-        resp.setContentLengthLong(length);
+        setLength(resp, length);
         try (OutputStream out = resp.getOutputStream()) {
             Files.copy(file.toPath(), out);
         }
@@ -88,7 +107,7 @@ public class MediaServlet extends HttpServlet {
         resp.setStatus(HttpServletResponse.SC_PARTIAL_CONTENT);
         resp.setHeader("Accept-Ranges", "bytes");
         resp.setHeader("Content-Range", "bytes " + start + "-" + end + "/" + length);
-        resp.setContentLengthLong(contentLength);
+        setLength(resp, contentLength);
         try (RandomAccessFile raf = new RandomAccessFile(file, "r");
              OutputStream out = resp.getOutputStream()) {
             raf.seek(start);
@@ -118,7 +137,7 @@ public class MediaServlet extends HttpServlet {
             return;
         }
         resp.setContentType(storage.detectContentType(file.getName()));
-        resp.setContentLengthLong(file.length());
+        setLength(resp, file.length());
         resp.setHeader("Accept-Ranges", "bytes");
     }
 }
