@@ -10,6 +10,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <title><c:out value="${pageTitle}"/> : 관리자 : <c:out value="${siteName}"/></title>
+<link rel="icon" href="<c:out value='${ctx}'/>/assets/icons/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="<c:out value='${ctx}'/>/assets/icons/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="<c:out value='${ctx}'/>/assets/icons/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="<c:out value='${ctx}'/>/assets/icons/favicon-180.png">
+<meta name="theme-color" content="#b3121b">
 <link rel="stylesheet" href="<c:out value='${ctx}'/>/assets/css/style.css">
 </head>
 <body class="admin-body">

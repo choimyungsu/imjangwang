@@ -87,6 +87,24 @@
         <welcome-file>index.jsp</welcome-file>
     </welcome-file-list>
 
+    <!--
+      파비콘 / 웹앱 매니페스트 MIME.
+      Tomcat 8.5 기본 매핑에 webmanifest 가 없어 application/octet-stream 으로
+      내려가면 Chrome 이 매니페스트를 무시합니다. 직접 지정합니다.
+    -->
+    <mime-mapping>
+        <extension>webmanifest</extension>
+        <mime-type>application/manifest+json</mime-type>
+    </mime-mapping>
+    <mime-mapping>
+        <extension>ico</extension>
+        <mime-type>image/x-icon</mime-type>
+    </mime-mapping>
+    <mime-mapping>
+        <extension>svg</extension>
+        <mime-type>image/svg+xml</mime-type>
+    </mime-mapping>
+
     <jsp-config>
         <jsp-property-group>
             <url-pattern>*.jsp</url-pattern>

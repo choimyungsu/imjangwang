@@ -29,6 +29,16 @@
 </c:if>
 <c:if test="${noindex}"><meta name="robots" content="noindex, nofollow"></c:if>
 <link rel="canonical" href="<c:out value='${siteBaseUrl}'/>${canonicalPath}">
+<%-- 파비콘: 임장왕 왕관 아이콘 (현장 답사의 왕) --%>
+<link rel="icon" href="<c:out value='${ctx}'/>/assets/icons/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="<c:out value='${ctx}'/>/assets/icons/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="<c:out value='${ctx}'/>/assets/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="<c:out value='${ctx}'/>/assets/icons/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="<c:out value='${ctx}'/>/assets/icons/favicon-180.png">
+<link rel="manifest" href="<c:out value='${ctx}'/>/assets/icons/site.webmanifest">
+<meta name="theme-color" content="#b3121b">
+<meta name="msapplication-TileColor" content="#b3121b">
+<meta name="apple-mobile-web-app-title" content="<c:out value='${siteName}'/>">
 <link rel="stylesheet" href="<c:out value='${ctx}'/>/assets/css/style.css">
 <link rel="alternate" type="application/xml" title="사이트맵" href="<c:out value='${ctx}'/>/sitemap.xml">
 <c:if test="${not empty siteConfig['site.analytics.id']}">
