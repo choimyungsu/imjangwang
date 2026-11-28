@@ -93,7 +93,8 @@ cd imjangwang
 mvnw.cmd clean package
 ```
 
-→ 결과물: `target/imjangwang.war` (약 1.8MB)
+→ 결과물: `target/ROOT.war` (약 1.8MB)
+**파일명을 직접 바꾸지 마세요.** 처음부터 `ROOT.war` 로 만들어지므로 그대로 올리면 `https://salzip.kr/` 로 바로 서비스됩니다.
 
 | OS | JDK 8 설치 |
 |---|---|
@@ -122,9 +123,14 @@ java -version     # openjdk version "1.8.0_xxx" 가 나와야 함
 
 **Cafe24 배포**
 1. DB 생성 후 `database/01_schema.sql` → `02_initial_data.sql` → `03_indexes.sql` 순서로 실행
-2. `db.properties.example` → `db.properties` 복사 후 접속정보 입력 (또는 `DB_URL`/`DB_USER`/`DB_PASSWORD` 환경변수)
-3. `target/imjangwang.war` 를 Cafe24 Tomcat webapps 에 업로드 (컨텍스트 루트로 올릴 경우 `ROOT.war`)
+2. **접속 정보는 서버에 직접 넣습니다** — WAR 안에는 들어가지 않습니다(개발 PC 비밀번호 유출 방지).
+   `db.properties.example` 을 톰캣의 `$CATALINA_BASE/conf/db.properties` 로 복사한 뒤 값 수정 (또는 `DB_URL`/`DB_USER`/`DB_PASSWORD` 환경변수)
+3. `target/ROOT.war` 를 Cafe24 Tomcat `webapps/` 에 업로드 → `https://salzip.kr/` 로 바로 서비스
 4. **최초 로그인 후 즉시 비밀번호 변경**: `admin` / `Imjangwang!2026`
+
+> **설정을 넣지 않으면 500 이 아니라 503 안내 페이지**가 뜹니다 ("서버 설정이 필요합니다").
+> 원인 메시지와 해결 방법 3가지, 읽은 설정 파일 경로가 함께 표시됩니다.
+> 설정을 넣고 톰캣만 재시작하면 안내 페이지는 사라집니다.
 
 자세한 절차는 `docs/deployment.md` 참고.
 

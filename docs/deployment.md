@@ -55,34 +55,63 @@ SELECT COUNT(*) FROM iw_content;      -- 18
 
 ## 2. 접속 정보 설정
 
-**방법 A — 파일 (간단)**
-```bash
-cp src/main/resources/db.properties.example src/main/resources/db.properties
-# db.url / db.user / db.password 수정
-```
-`db.properties` 는 `.gitignore` 에 포함되어 커밋되지 않습니다.
+> **★ WAR 안에는 DB 접속 정보가 들어가지 않습니다.**
+> `pom.xml` 이 `WEB-INF/classes/db.properties` 를 패키징에서 제외합니다(`packagingExcludes`).
+> 개발 PC 의 비밀번호가 운영 서버로 배포되어 500 이 나는 사고를 막기 위한 것입니다.
+> 따라서 **운영 서버에서 설정을 직접 넣어 주어야 합니다.**
 
-**방법 B — 환경변수 (권장)**
+**방법 A — 톰캣 conf 폴더 (권장)**
+```bash
+cp db.properties.example $CATALINA_BASE/conf/db.properties
+vi $CATALINA_BASE/conf/db.properties     # db.url / db.user / db.password 수정
+# Tomcat 재시작. WAR 는 그대로 두어도 됩니다.
+```
+WAR 를 다시 올려도 설정이 유지됩니다.
+
+**방법 B — 환경변수 / 시스템 프로퍼티**
 `DB_URL`, `DB_USER`, `DB_PASSWORD`, `DB_DRIVER`, `UPLOAD_BASE_DIR`
-→ `AppConfig` 가 환경변수를 파일보다 우선 적용합니다.
 
 ```bash
 # Tomcat setenv.sh 예시
 export CATALINA_OPTS="$CATALINA_OPTS \
-  -DDB_URL='jdbc:mysql://localhost:3306/DBNAME?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Seoul' \
+  -DDB_URL='jdbc:mariadb://localhost:3306/DBNAME?useUnicode=true&characterEncoding=UTF-8' \
   -DDB_USER=USER -DDB_PASSWORD=PASS \
   -DUPLOAD_BASE_DIR=/home/hosting_users/ACCOUNT/www/upload"
 ```
 
+**방법 C — 임의 경로의 파일 지정**
+```bash
+export CATALINA_OPTS="$CATALINA_OPTS -Dimjangwang.config=/home/hosting_users/ACCOUNT/db.properties"
+```
+
+**읽는 순서 (앞이 우선)**
+1. 시스템 프로퍼티 `-DDB_URL=...`
+2. 환경변수 `DB_URL=...`
+3. `-Dimjangwang.config` → `$CATALINA_BASE/conf/db.properties` → `$CATALINA_BASE/conf/imjangwang.properties`
+4. classpath `db.properties` (로컬 개발 전용, WAR 미포함)
+
+### 설정이 없을 때는 500 이 아니라 503 안내 페이지
+
+`SetupGuardFilter` 가 가장 먼저 실행되어, 설정 누락·DB 접속 실패 시
+**HTTP 503 + "서버 설정이 필요합니다"** 페이지를 보여줍니다.
+원인 메시지, 읽은 설정 파일 경로, 해결 방법 3가지가 함께 표시되므로
+`net::ERR_HTTP_RESPONSE_CODE_FAILURE 500` 처럼 원인을 알 수 없는 상황이 생기지 않습니다.
+
+- 응답 헤더: `X-Imjangwang-Setup: required`, `Retry-After: 60`
+- 정적 자원(`/assets/*`, `/media/*`, `/robots.txt`)은 DB 와 무관하므로 그대로 통과
+- 설정을 넣고 재시작하면 안내 페이지는 자동으로 사라집니다
+
 ## 3. 빌드
 
 ```bash
-mvn clean package               # Cafe24 배포용 (Servlet 3.0 / source·target 1.8)
+mvn clean package               # Cafe24 배포용 → target/ROOT.war
 mvn clean package -Pstrict8     # JDK 8 API 엄격 검증 (JDK 9+ 로컬에서만)
 mvn clean package -Pmysql       # MySQL Connector/J 로 교체 빌드
 ```
 
-산출물: `target/imjangwang.war`
+산출물: `target/ROOT.war` — **파일명을 직접 바꾸지 마세요.** `ROOT.war` 이므로
+업로드만 하면 `https://salzip.kr/` 로 바로 서비스됩니다.
+다른 경로가 필요할 때만 `mvn clean package -Dwar.name=salzip` 으로 빌드합니다.
 
 ## 4. 업로드
 

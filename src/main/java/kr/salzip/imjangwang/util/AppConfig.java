@@ -11,7 +11,23 @@ import java.util.Properties;
 /**
  * 애플리케이션 설정 + HikariCP 기반 JDBC 커넥션 풀.
  *
- * <p>설정 우선순위: 시스템 프로퍼티 &gt; 환경변수 &gt; classpath:db.properties</p>
+ * <p>설정 우선순위 (앞에 있을수록 우선)</p>
+ * <ol>
+ *   <li>시스템 프로퍼티 {@code -DDB_URL=...}</li>
+ *   <li>환경변수 {@code DB_URL=...}</li>
+ *   <li>외부 설정 파일 — WAR 밖에 두어 재배포해도 유지됩니다.
+ *     <ul>
+ *       <li>{@code -Dimjangwang.config=/경로/db.properties}</li>
+ *       <li>{@code $CATALINA_BASE/conf/db.properties}</li>
+ *       <li>{@code $CATALINA_BASE/conf/imjangwang.properties}</li>
+ *     </ul>
+ *   </li>
+ *   <li>classpath:db.properties — <b>로컬 개발 전용</b>. WAR 에는 포함되지 않습니다.</li>
+ * </ol>
+ *
+ * <p><b>설정이 없어도 애플리케이션이 기동을 중단하지 않습니다.</b>
+ * 설정 누락·DB 접속 실패를 기록해 두었다가 {@link SetupGuardFilter} 가
+ * 500 대신 무엇이 잘못됐는지 알려주는 안내 페이지를 보여줍니다.</p>
  */
 public final class AppConfig {
 
@@ -19,17 +35,31 @@ public final class AppConfig {
     private static HikariDataSource dataSource;
     private static boolean loaded = false;
 
+    /** 설정 파일을 찾았는지 여부와 그 경로 (안내 페이지 표시용). */
+    private static String configSource = null;
+    /** 설정 누락 또는 접속 실패 사유. null 이면 정상. */
+    private static String configError = null;
+
     private AppConfig() {
     }
 
     public static synchronized void init() {
-        if (loaded) {
+        if (dataSource != null) {
             return;
         }
         loadProperties();
 
+        String jdbcUrl = prop("DB_URL", "db.url");
+        if (jdbcUrl == null || jdbcUrl.trim().isEmpty()) {
+            configError = "DB 접속 정보(db.url)를 찾지 못했습니다. "
+                    + "WAR 안에는 설정을 넣지 않으므로 서버에서 직접 지정해야 합니다.";
+            dataSource = null;
+            loaded = true;
+            return;
+        }
+
         HikariConfig cfg = new HikariConfig();
-        cfg.setJdbcUrl(prop("DB_URL", "db.url"));
+        cfg.setJdbcUrl(jdbcUrl);
         cfg.setUsername(prop("DB_USER", "db.user"));
         cfg.setPassword(prop("DB_PASSWORD", "db.password"));
         String driver = prop("DB_DRIVER", "db.driver");
@@ -56,8 +86,28 @@ public final class AppConfig {
         //  공유 호스팅에서도 안전합니다)
         cfg.setConnectionInitSql("SET time_zone = '" + sessionTimeZoneOffset() + "'");
 
-        dataSource = new HikariDataSource(cfg);
+        try {
+            dataSource = new HikariDataSource(cfg);
+            configError = null;
+        } catch (RuntimeException e) {
+            // 비밀번호 오류·DB 미기동 등. 기동을 죽이지 않고 사유만 기록합니다.
+            dataSource = null;
+            configError = rootMessage(e);
+        }
         loaded = true;
+    }
+
+    /** 예외 체인에서 가장 구체적인 메시지를 뽑습니다. */
+    private static String rootMessage(Throwable t) {
+        Throwable cur = t;
+        String msg = t.getMessage();
+        while (cur.getCause() != null && cur.getCause() != cur) {
+            cur = cur.getCause();
+            if (cur.getMessage() != null && !cur.getMessage().trim().isEmpty()) {
+                msg = cur.getMessage();
+            }
+        }
+        return msg == null ? t.getClass().getSimpleName() : msg;
     }
 
     /**
@@ -81,13 +131,55 @@ public final class AppConfig {
         return String.format("%c%02d:%02d", sign, Math.abs(hours), minutes);
     }
 
+    /**
+     * 설정 파일을 찾아 읽습니다. 없으면 조용히 넘어갑니다.
+     * (설정 누락은 {@link #configError()} 로 보고됩니다)
+     */
     private static void loadProperties() {
+        // 1) -Dimjangwang.config=/path/to/db.properties
+        String explicit = System.getProperty("imjangwang.config");
+        if (explicit != null && !explicit.trim().isEmpty()) {
+            if (loadFrom(java.nio.file.Paths.get(explicit.trim()))) {
+                configSource = explicit.trim();
+                return;
+            }
+        }
+
+        // 2) $CATALINA_BASE/conf/db.properties , conf/imjangwang.properties
+        String catalinaBase = System.getProperty("catalina.base");
+        if (catalinaBase != null && !catalinaBase.isEmpty()) {
+            for (String name : new String[]{"db.properties", "imjangwang.properties"}) {
+                java.nio.file.Path p = java.nio.file.Paths.get(catalinaBase, "conf", name);
+                if (loadFrom(p)) {
+                    configSource = p.toString();
+                    return;
+                }
+            }
+        }
+
+        // 3) classpath (로컬 개발 전용 — WAR 에는 포함되지 않음)
         try (InputStream in = AppConfig.class.getClassLoader().getResourceAsStream("db.properties")) {
             if (in != null) {
                 PROPS.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+                configSource = "classpath:db.properties";
             }
+        } catch (Exception ignore) {
+            // 파일이 없거나 깨져도 기동은 계속
+        }
+    }
+
+    private static boolean loadFrom(java.nio.file.Path path) {
+        try {
+            if (path == null || !java.nio.file.Files.isReadable(path)) {
+                return false;
+            }
+            try (InputStream in = java.nio.file.Files.newInputStream(path)) {
+                PROPS.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+            }
+            return true;
         } catch (Exception e) {
-            throw new IllegalStateException("db.properties 를 읽을 수 없습니다.", e);
+            configError = path + " 를 읽을 수 없습니다: " + e.getMessage();
+            return false;
         }
     }
 
@@ -130,15 +222,52 @@ public final class AppConfig {
         if (dataSource == null) {
             init();
         }
-        return dataSource.getConnection();
+        if (dataSource == null) {
+            throw new NotConfiguredException(configError == null
+                    ? "DB 연결이 준비되지 않았습니다." : configError);
+        }
+        try {
+            return dataSource.getConnection();
+        } catch (SQLException e) {
+            // 일시적 장애일 수 있으므로 사유만 갱신하고 예외는 그대로 전달
+            configError = rootMessage(e);
+            throw e;
+        }
+    }
+
+    /** 설정이 정상 로딩되어 커넥션 풀이 살아 있는지. */
+    public static boolean isConfigured() {
+        return dataSource != null;
+    }
+
+    /** 설정 누락/접속 실패 사유 (정상이면 null). */
+    public static String configError() {
+        return configError;
+    }
+
+    /** 어느 설정 파일을 읽었는지 (없으면 null). */
+    public static String configSource() {
+        return configSource;
+    }
+
+    /**
+     * 설정이 없을 때 던지는 예외.
+     * {@link SetupGuardFilter} 가 이 예외를 잡아 안내 페이지로 전환합니다.
+     */
+    public static class NotConfiguredException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        public NotConfiguredException(String message) {
+            super(message);
+        }
     }
 
     public static synchronized void shutdown() {
         if (dataSource != null) {
             dataSource.close();
             dataSource = null;
-            loaded = false;
         }
+        loaded = false;
     }
 
     // ---- 업로드 관련 편의 메서드 ----

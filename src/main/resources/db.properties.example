@@ -1,12 +1,31 @@
 # =====================================================================
 #  임장왕 (salzip.kr) — DB / 업로드 설정  예시 파일
-#  실제 값은 이 파일을 복사해서 db.properties 로 저장하세요.
-#    cp src/main/resources/db.properties.example src/main/resources/db.properties
-#  db.properties 는 .gitignore 에 포함되어 Git 에 올라가지 않습니다.
 #
-#  ▸ 운영(Cafe24)에서는 환경변수로 주입하는 것을 권장합니다.
-#      DB_URL / DB_USER / DB_PASSWORD / DB_DRIVER / UPLOAD_BASE_DIR
-#      (환경변수 > 시스템 프로퍼티 > 이 파일 순으로 우선 적용)
+#  ┌───────────────────────────────────────────────────────────────────┐
+#  │ ★ 중요: 이 파일 이름으로 만든 db.properties 는 WAR 에 포함되지 않습니다. │
+#  │   (pom.xml 의 packagingExcludes 로 제외)                            │
+#  │   개발 PC 의 비밀번호가 운영 서버로 배포되어 500 이 나는 사고를 막기 위함   │
+#  └───────────────────────────────────────────────────────────────────┘
+#
+#  설정을 읽는 순서 (앞에 있을수록 우선)
+#    1) 시스템 프로퍼티      -DDB_URL=... -DDB_USER=... -DDB_PASSWORD=...
+#    2) 환경변수             DB_URL / DB_USER / DB_PASSWORD / DB_DRIVER / UPLOAD_BASE_DIR
+#    3) 외부 설정 파일
+#         -Dimjangwang.config=/경로/db.properties
+#         $CATALINA_BASE/conf/db.properties        ← 운영 권장
+#         $CATALINA_BASE/conf/imjangwang.properties
+#    4) classpath:db.properties  ← 로컬 개발 전용 (WAR 미포함)
+#
+#  ▸ 운영(Cafe24): 서버의 $CATALINA_BASE/conf/db.properties 에 두는 방법을 권장합니다.
+#     WAR 를 다시 올려도 설정이 유지되고, WAR 안에 비밀번호가 남지 않습니다.
+#        cp db.properties.example  $CATALINA_BASE/conf/db.properties
+#        # 값 수정 후 Tomcat 재시작
+#
+#  ▸ 설정이 없으면 500 이 아니라 503 + "서버 설정이 필요합니다" 안내 페이지가 뜹니다.
+#     (SetupGuardFilter)
+#
+#  ▸ 로컬 개발: src/main/resources/db.properties 로 두면 IDE 실행 시 자동 인식됩니다.
+#     db.properties 는 .gitignore 에 포함되어 Git 에 올라가지 않습니다.
 #
 #  ▸ 대상 환경: Tomcat 8.5.x / Servlet 3.0 / JSP 2.3 / JDK 8 / MariaDB 10.1.x / UTF-8
 # =====================================================================
