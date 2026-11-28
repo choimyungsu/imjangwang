@@ -103,7 +103,7 @@ INSERT INTO iw_site_config (config_key, config_value) VALUES
  ('site.name', '임장왕'),
  ('site.tagline', '지역 개발 정보 아카이브'),
  ('site.description', '철도·도로·개발·부동산 이슈를 지역별로 축적하는 임장 정보 아카이브. 뉴스가 아니라 이력으로 봅니다.'),
- ('site.logo', ''),
+ ('site.logo', '/assets/images/logo-imjangwang.png'),
  ('main.headline.count', '1'),
  ('main.news.count', '6'),
  ('site.youtube.channel', 'https://www.youtube.com/'),

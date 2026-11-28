@@ -10,6 +10,7 @@ import javax.servlet.ServletException;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 
 import java.io.IOException;
 import java.util.List;
@@ -85,6 +86,23 @@ public abstract class BaseServlet extends HttpServlet {
 
         // CSRF 토큰 (관리자 폼용으로도 사용)
         req.setAttribute("csrfToken", CsrfUtil.token(req));
+
+        /*
+         * 관리자 세션 노출.
+         * AdminAuthFilter 는 /admin/* 에만 매핑되어 있어서 공개 화면에는
+         * loginAdmin 요청 속성이 없습니다. 그런데 공개 기사 화면에서도
+         * "관리자로 로그인했으면 바로 수정" 버튼을 보여줘야 하므로,
+         * 세션에 관리자가 있으면 공개 요청에도 속성을 심어 줍니다.
+         * (권한 판단이 아니라 표시 여부 판단용이며, 실제 수정 화면 접근은
+         *  AdminAuthFilter 가 다시 검사합니다.)
+         */
+        HttpSession publicSession = req.getSession(false);
+        if (publicSession != null) {
+            Object loggedInAdmin = publicSession.getAttribute("loginAdmin");
+            if (loggedInAdmin != null) {
+                req.setAttribute("loginAdmin", loggedInAdmin);
+            }
+        }
     }
 
     /** 페이지 번호 파싱 (1 이상). */

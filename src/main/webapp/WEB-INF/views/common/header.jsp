@@ -51,9 +51,18 @@
 <header class="site-header" id="site-header">
   <div class="wrap header-top">
     <div class="brand">
-      <a class="brand-logo" href="<c:out value='${ctx}'/>/">
+      <%--
+        사이트 로고.
+        iw_site_config 의 site.logo 값이 있으면 이미지로, 없으면 사이트명 텍스트로 출력합니다.
+        header.jsp 는 error/404·403·500.jsp 에서도 include 되므로 iw 태그 사용 없이
+        경로를 직접 조립합니다(외부 URL / 컨텍스트 상대경로 모두 지원).
+      --%>
+      <a class="brand-logo${not empty logoPath ? ' has-img' : ''}" href="<c:out value='${ctx}'/>/">
         <c:choose>
-          <c:when test="${not empty logoPath}"><img src="<c:out value='${logoPath}'/>" alt="<c:out value='${siteName}'/>"></c:when>
+          <c:when test="${not empty logoPath}">
+            <img src="<c:choose><c:when test="${fn:startsWith(logoPath, 'http://') or fn:startsWith(logoPath, 'https://')}"><c:out value='${logoPath}'/></c:when><c:otherwise><c:out value='${ctx}'/><c:out value='${logoPath}'/></c:otherwise></c:choose>"
+                 alt="<c:out value='${siteName}'/> — 지역 개발 정보 아카이브" width="480" height="202" decoding="async">
+          </c:when>
           <c:otherwise><c:out value="${siteName}"/></c:otherwise>
         </c:choose>
       </a>

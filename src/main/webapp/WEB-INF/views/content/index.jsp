@@ -11,6 +11,22 @@
 <c:set var="documents" value="${ct.documentFiles}" />
 
 <div class="wrap wrap-narrow">
+  <%--
+    관리자 전용 상단 편집 바.
+    세션에 관리자 로그인이 있을 때만 출력되며(로그아웃 방문자에게는 DOM 자체가 없음),
+    버튼은 이 기사의 관리자 수정 화면으로 바로 이동합니다.
+  --%>
+  <c:if test="${not empty loginAdmin}">
+    <div class="admin-edit-bar" id="admin-edit-bar">
+      <span class="admin-edit-flag">관리자 모드 · <c:out value="${loginAdmin.adminName}"/></span>
+      <div class="btn-row">
+        <a class="btn btn-primary btn-sm" href="<c:out value='${ctx}'/>/admin/contents/edit?id=${ct.contentId}">이 기사 수정</a>
+        <a class="btn btn-sm" href="<c:out value='${ctx}'/>/admin/contents">기사 목록</a>
+        <a class="btn btn-sm" href="<c:out value='${ctx}'/>/admin/dashboard">대시보드</a>
+      </div>
+    </div>
+  </c:if>
+
   <nav class="breadcrumb" aria-label="위치">
     <a href="<c:out value='${ctx}'/>/">홈</a>
     <c:if test="${not empty ct.primarySlug}">

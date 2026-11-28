@@ -67,6 +67,30 @@
 
 `common/header.jsp`와 `admin/layout-head.jsp` 양쪽 `<head>`에 연결되어 있으며, `web.xml`에 `webmanifest` / `ico` / `svg` MIME 매핑을 추가해 Tomcat 8.5에서도 올바른 Content-Type으로 내려갑니다.
 
+### 사이트 로고 (헤더 타이틀)
+헤더의 "임장왕" 텍스트 자리를 로고 이미지로 대체했습니다.
+
+| 항목 | 값 |
+|---|---|
+| 파일 | `assets/images/logo-imjangwang.png` (480×202 RGBA) |
+| 설정 키 | `iw_site_config['site.logo']` |
+| 값 | `/assets/images/logo-imjangwang.png` |
+| 비우면 | 기존 세리프 텍스트 로고로 자동 복귀 |
+
+- 로고는 원본에서 배경(회색 띠 + 하단 스카이라인)을 알파 제거한 PNG라, 흰 헤더 배경에서 사각 테두리 없이 얹힙니다.
+- 텍스트 로고 전용 장식(적색 밑줄 `border-bottom`, 아래 여백)은 `.brand-logo.has-img` 규칙이 제거합니다.
+- 크기는 데스크톱 46px / 모바일(720px 이하) 38px. `header.jsp`가 `width="480" height="202"`를 지정해 레이아웃 시프트가 없습니다.
+- 설정은 관리자 `설정` 화면의 **사이트 로고** 입력란에서도 변경할 수 있습니다(비우면 텍스트 로고).
+
+### 관리자 상단 편집 바
+관리자로 로그인한 상태에서 기사(`/content/{id}`)를 열면 본문 최상단에 편집 바가 나타납니다.
+
+- 표시 내용: `관리자 모드 · {관리자명}`, **이 기사 수정** / 기사 목록 / 대시보드
+- `이 기사 수정` → `/admin/contents/edit?id={contentId}`
+- 구현: `BaseServlet.injectCommon()`이 공개 요청에도 세션의 `loginAdmin`을 요청 속성으로 노출합니다. `AdminAuthFilter`는 `/admin/*`에만 매핑되어 있어 공개 화면에는 이 속성이 없었기 때문입니다. 이는 **표시 여부 판단 전용**이며, 실제 수정 화면 접근 권한은 `AdminAuthFilter`가 다시 검증합니다.
+- 로그아웃 상태에서는 JSP `c:if`로 DOM 자체가 렌더링되지 않아 일반 독자 화면에는 아무 영향이 없습니다.
+- 모바일(390px)에서 버튼이 1/3 폭씩 3열로 정렬되며 가로 스크롤이 생기지 않습니다.
+
 ---
 
 ## 2. 데이터 구조
