@@ -61,7 +61,7 @@
         <c:choose>
           <c:when test="${not empty logoPath}">
             <img src="<c:choose><c:when test="${fn:startsWith(logoPath, 'http://') or fn:startsWith(logoPath, 'https://')}"><c:out value='${logoPath}'/></c:when><c:otherwise><c:out value='${ctx}'/><c:out value='${logoPath}'/></c:otherwise></c:choose>"
-                 alt="<c:out value='${siteName}'/> — 지역 개발 정보 아카이브" width="480" height="202" decoding="async">
+                 alt="<c:out value='${siteName}'/> — 지역 개발 정보 아카이브" width="480" height="223" decoding="async">
           </c:when>
           <c:otherwise><c:out value="${siteName}"/></c:otherwise>
         </c:choose>

@@ -72,14 +72,15 @@
 
 | 항목 | 값 |
 |---|---|
-| 파일 | `assets/images/logo-imjangwang.png` (480×202 RGBA) |
+| 파일 | `assets/images/logo-imjangwang.png` (480×223 RGBA) |
 | 설정 키 | `iw_site_config['site.logo']` |
 | 값 | `/assets/images/logo-imjangwang.png` |
 | 비우면 | 기존 세리프 텍스트 로고로 자동 복귀 |
 
 - 로고는 원본에서 배경(회색 띠 + 하단 스카이라인)을 알파 제거한 PNG라, 흰 헤더 배경에서 사각 테두리 없이 얹힙니다.
 - 텍스트 로고 전용 장식(적색 밑줄 `border-bottom`, 아래 여백)은 `.brand-logo.has-img` 규칙이 제거합니다.
-- 크기는 데스크톱 46px / 모바일(720px 이하) 38px. `header.jsp`가 `width="480" height="202"`를 지정해 레이아웃 시프트가 없습니다.
+- 크기는 데스크톱 46px / 모바일(720px 이하) 38px. `header.jsp`가 `width="480" height="223"`를 지정해 레이아웃 시프트가 없습니다.
+- 원본 좌측 끝의 섬처럼 떨어진 회색 조각과 우측 끝 스카이라인 잔여물(저채도 회색 픽셀)은 제거하고, 파란 붓 획·LIVE 배지·왕관은 그대로 두었습니다(2.15:1 비율).
 - 설정은 관리자 `설정` 화면의 **사이트 로고** 입력란에서도 변경할 수 있습니다(비우면 텍스트 로고).
 
 ### 관리자 상단 편집 바
