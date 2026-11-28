@@ -296,12 +296,20 @@ public class ContentService {
                 linkDao.insert(ex);
             }
 
-            // 파일 연결 (업로드 시 content_id=0 으로 임시 저장 후 연결)
+            // 파일 연결 (업로드 시 content_id = NULL 인 임시 상태로 저장된 파일을 연결)
+            //
+            // ★ 주의: 임시 업로드는 content_id 가 0 이 아니라 NULL 입니다.
+            //   (ContentFileDao.insert 가 content_id<=0 을 NULL 로 넣습니다.
+            //    스키마도 'NULL = 임시 업로드' 이며 FK 가 걸려 있어 0 은 넣을 수 없습니다)
+            //   따라서 'content_id = 0' 조건은 절대 매칭되지 않아
+            //   사진이 콘텐츠에 붙지 않고 화면에 나타나지 않았습니다.
+            //   → IS NULL 로 비교하고, 다시 저장(수정)할 때도 재연결되도록 함께 갱신합니다.
             if (fileIds != null) {
                 for (long fid : fileIds) {
                     if (fid > 0) {
-                        Db.update("UPDATE iw_content_file SET content_id = ? WHERE file_id = ? AND content_id = 0",
-                                cid, fid);
+                        Db.update("UPDATE iw_content_file SET content_id = ? "
+                                        + "WHERE file_id = ? AND (content_id IS NULL OR content_id = ?)",
+                                cid, fid, cid);
                     }
                 }
             }
