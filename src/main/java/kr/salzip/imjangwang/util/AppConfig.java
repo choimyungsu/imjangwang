@@ -39,6 +39,8 @@ public final class AppConfig {
     private static String configSource = null;
     /** 설정 누락 또는 접속 실패 사유. null 이면 정상. */
     private static String configError = null;
+    /** 마지막 접속 실패 예외 (에러코드 기반 진단용). */
+    private static Throwable lastError = null;
 
     private AppConfig() {
     }
@@ -62,6 +64,14 @@ public final class AppConfig {
         cfg.setJdbcUrl(jdbcUrl);
         cfg.setUsername(prop("DB_USER", "db.user"));
         cfg.setPassword(prop("DB_PASSWORD", "db.password"));
+
+        // 비밀번호에 한글 등 비ASCII 문자가 있을 때만 필요합니다.
+        // (MariaDB Connector/J 2.x 는 접속 문자셋으로 비밀번호를 해시하므로
+        //  서버가 다른 문자셋으로 저장한 경우 1045 Access denied 가 납니다)
+        String pwdCharset = prop("DB_PASSWORD_CHARSET", "db.password.charset");
+        if (pwdCharset != null && !pwdCharset.isEmpty()) {
+            cfg.addDataSourceProperty("passwordCharacterEncoding", pwdCharset);
+        }
         String driver = prop("DB_DRIVER", "db.driver");
         if (driver != null && !driver.isEmpty()) {
             cfg.setDriverClassName(driver);
@@ -89,16 +99,181 @@ public final class AppConfig {
         try {
             dataSource = new HikariDataSource(cfg);
             configError = null;
+            lastError = null;
         } catch (RuntimeException e) {
             // 비밀번호 오류·DB 미기동 등. 기동을 죽이지 않고 사유만 기록합니다.
             dataSource = null;
+            lastError = e;
             configError = rootMessage(e);
+            logFailure(jdbcUrl, e);
         }
         loaded = true;
     }
 
+    /**
+     * 접속 실패 상세를 톰캣 로그에 남깁니다.
+     * (안내 페이지는 공개되므로 화면에는 값을 노출하지 않고 로그에만 기록합니다)
+     */
+    private static void logFailure(String jdbcUrl, Throwable e) {
+        java.util.logging.Logger log =
+                java.util.logging.Logger.getLogger("kr.salzip.imjangwang.AppConfig");
+        String user = prop("DB_USER", "db.user");
+        String pwd = prop("DB_PASSWORD", "db.password");
+        log.severe("[imjangwang] DB 접속 실패");
+        log.severe("[imjangwang]   설정 파일 : " + (configSource == null ? "없음" : configSource));
+        log.severe("[imjangwang]   접속 URL  : " + maskUrl(jdbcUrl));
+        log.severe("[imjangwang]   사용자    : " + (user == null ? "(미지정)" : user));
+        log.severe("[imjangwang]   비밀번호  : " + (pwd == null ? "(미지정)"
+                : "설정됨 (길이 " + pwd.length() + ")"));
+        SQLExceptionMeta meta = metaOf(e);
+        if (meta != null) {
+            log.severe("[imjangwang]   에러코드  : " + meta.code + " / SQLSTATE " + meta.state);
+        }
+        log.severe("[imjangwang]   원인      : " + rootMessage(e));
+    }
+
+    /** JDBC URL 에서 비밀번호 등 민감정보를 제거합니다. */
+    static String maskUrl(String url) {
+        if (url == null) {
+            return "(없음)";
+        }
+        String s = url.replaceAll("(?i)(password|pwd)=[^&;]*", "$1=***");
+        return s;
+    }
+
+    /** 예외 체인에서 첫 SQLException 을 찾습니다. */
+    static SQLException findSqlException(Throwable t) {
+        int depth = 0;
+        Throwable cur = t;
+        while (cur != null && depth++ < 15) {
+            if (cur instanceof SQLException) {
+                return (SQLException) cur;
+            }
+            cur = (cur.getCause() == cur) ? null : cur.getCause();
+        }
+        return null;
+    }
+
+    private static SQLExceptionMeta metaOf(Throwable t) {
+        SQLException se = findSqlException(t);
+        if (se == null) {
+            return null;
+        }
+        // 래퍼(예: MariaDB 의 1045 + charset 안내)보다 실제 원인 코드를 우선
+        SQLException best = se;
+        SQLException next = se.getNextException();
+        while (next != null) {
+            if (next.getErrorCode() != 0) {
+                best = next;
+            }
+            next = next.getNextException();
+        }
+        return new SQLExceptionMeta(best.getErrorCode(), best.getSQLState());
+    }
+
+    private static final class SQLExceptionMeta {
+        final int code;
+        final String state;
+
+        SQLExceptionMeta(int code, String state) {
+            this.code = code;
+            this.state = state;
+        }
+    }
+
+    /** 마지막 접속 실패의 SQL 에러코드 (없으면 -1). */
+    public static int lastErrorCode() {
+        SQLExceptionMeta m = metaOf(lastError);
+        return (m == null) ? -1 : m.code;
+    }
+
+    /**
+     * MariaDB 가 인식한 접속 계정을 {@code user@host} 형태로 돌려줍니다.
+     * 예: {@code Access denied for user 'salzip'@'183.111.199.216'} → {@code salzip@183.111.199.216}
+     */
+    public static String lastErrorPrincipal() {
+        if (lastError == null) {
+            return null;
+        }
+        String msg = rootMessage(lastError);
+        if (msg == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("for user '([^']*)'@'([^']*)'").matcher(msg);
+        return m.find() ? m.group(1) + "@" + m.group(2) : null;
+    }
+
+    /**
+     * 실패 원인을 에러코드로 해석해 사람이 읽을 조치 목록을 돌려줍니다.
+     * SetupGuardFilter 가 안내 페이지에 표시합니다.
+     */
+    public static java.util.List<String> diagnose() {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        SQLExceptionMeta meta = metaOf(lastError);
+        if (meta == null) {
+            return out;
+        }
+        switch (meta.code) {
+            case 1045:
+                out.add("DB 계정 또는 비밀번호가 맞지 않습니다. "
+                        + "(또는 이 서버 IP 에 허용된 계정이 없습니다)");
+                String principal = lastErrorPrincipal();
+                if (principal != null) {
+                    out.add("MariaDB 가 인식한 접속 계정: " + principal);
+                    int at = principal.indexOf('@');
+                    String host = at >= 0 ? principal.substring(at + 1) : "";
+                    if (!host.isEmpty() && !"localhost".equals(host) && !"127.0.0.1".equals(host)) {
+                        out.add("계정이 '" + host + "' 에서 접속한 것으로 보입니다. "
+                                + "DB 와 웹서버가 같은 서버라면 db.url 의 호스트를 localhost 로 바꾸거나, "
+                                + "호스팅 DB 관리 화면에서 이 호스트(또는 %)에 대한 권한을 확인하세요.");
+                    }
+                }
+                out.add("호스팅 DB 관리 화면에서 비밀번호를 새로 설정한 뒤 "
+                        + "복사-붙여넣기로 db.password 에 넣으세요. (앞뒤 공백·오타 주의)");
+                out.add("비밀번호에 한글 등 비ASCII 문자가 있으면 db.password.charset=UTF-8 을 추가하세요.");
+                break;
+            case 1044:
+                out.add("계정은 존재하지만 해당 DB 에 대한 권한이 없습니다. "
+                        + "호스팅 DB 관리 화면에서 계정에 DB 권한을 부여하세요.");
+                break;
+            case 1049:
+                out.add("DB 이름이 잘못되었습니다. db.url 의 /DB명 부분을 실제 DB 이름으로 바꾸세요.");
+                break;
+            case 1130:
+                out.add("이 호스트에서의 접속이 허용되지 않았습니다. "
+                        + "DB 계정에 접속 호스트(또는 %) 권한을 추가해야 합니다.");
+                break;
+            case 1698:
+                out.add("root 계정이 unix_socket 인증으로 설정되어 있습니다. "
+                        + "애플리케이션용 계정을 새로 만들어 사용하세요.");
+                break;
+            case 2002:
+            case 2003:
+            case 2005:
+            case 2006:
+                out.add("DB 서버에 연결할 수 없습니다. db.url 의 호스트/포트, DB 기동 상태, "
+                        + "방화벽(3306) 허용 여부를 확인하세요.");
+                break;
+            case 2013:
+            case 1156:
+                out.add("접속이 중간에 끊겼습니다. 호스트 이름과 네트워크를 확인하세요.");
+                break;
+            default:
+                if (meta.code > 0) {
+                    out.add("SQLSTATE " + meta.state + " · 에러코드 " + meta.code
+                            + " — 아래 원인 메시지를 참고하세요.");
+                }
+                break;
+        }
+        return out;
+    }
+
     /** 예외 체인에서 가장 구체적인 메시지를 뽑습니다. */
     private static String rootMessage(Throwable t) {
+        if (t == null) {
+            return null;
+        }
         Throwable cur = t;
         String msg = t.getMessage();
         while (cur.getCause() != null && cur.getCause() != cur) {

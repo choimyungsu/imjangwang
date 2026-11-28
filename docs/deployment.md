@@ -90,11 +90,43 @@ export CATALINA_OPTS="$CATALINA_OPTS -Dimjangwang.config=/home/hosting_users/ACC
 3. `-Dimjangwang.config` → `$CATALINA_BASE/conf/db.properties` → `$CATALINA_BASE/conf/imjangwang.properties`
 4. classpath `db.properties` (로컬 개발 전용, WAR 미포함)
 
+### Access denied (에러 1045) 가 날 때
+
+```
+(conn=...) Access denied for user 'salzip'@'183.111.199.216' (using password: YES)
+```
+
+**네트워크는 정상이고 MariaDB 인증 단계에서 거부된 것**입니다. 500 이 아니라 접속 실패이므로 코드 문제가 아닙니다.
+서버에서 한 번에 확인하세요:
+
+```bash
+bash tools/check-db.sh                                    # $CATALINA_BASE/conf/db.properties 사용
+bash tools/check-db.sh /경로/db.properties                  # 특정 파일 지정
+```
+
+| 확인 항목 | 조치 |
+|---|---|
+| `'user'@'IP'` 의 IP 가 낯설다 | 웹서버와 DB 가 **같은 서버**인데 `db.url` 에 외부 도메인/IP 를 적은 경우. `localhost` 로 변경 |
+| 비밀번호 불일치 | 호스팅 DB 관리 화면에서 비밀번호 재설정 → 복사-붙여넣기 (앞뒤 공백 주의) |
+| 비밀번호에 한글/특수문자 | `db.password.charset=UTF-8` 추가 |
+| `1044` | 계정은 있으나 DB 권한 없음 → 호스팅 화면에서 권한 부여 |
+| `1130` | 이 호스트에서 접속 불가 → 접속 허용 IP 추가 |
+
+실패 상세는 톰캣 로그(`logs/catalina.out`)에도 남습니다:
+```
+SEVERE [imjangwang] DB 접속 실패
+SEVERE [imjangwang]   설정 파일 : /.../conf/db.properties
+SEVERE [imjangwang]   사용자    : salzip
+SEVERE [imjangwang]   비밀번호  : 설정됨 (길이 9)
+SEVERE [imjangwang]   에러코드  : 1045 / SQLSTATE 28000
+```
+(비밀번호 값 자체는 로그에도 남기지 않습니다)
+
 ### 설정이 없을 때는 500 이 아니라 503 안내 페이지
 
 `SetupGuardFilter` 가 가장 먼저 실행되어, 설정 누락·DB 접속 실패 시
 **HTTP 503 + "서버 설정이 필요합니다"** 페이지를 보여줍니다.
-원인 메시지, 읽은 설정 파일 경로, 해결 방법 3가지가 함께 표시되므로
+원인 메시지, **에러코드별 진단**, 읽은 설정 파일 경로, 해결 방법 3가지가 함께 표시되므로
 `net::ERR_HTTP_RESPONSE_CODE_FAILURE 500` 처럼 원인을 알 수 없는 상황이 생기지 않습니다.
 
 - 응답 헤더: `X-Imjangwang-Setup: required`, `Retry-After: 60`

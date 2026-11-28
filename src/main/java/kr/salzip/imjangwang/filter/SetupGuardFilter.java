@@ -164,6 +164,21 @@ public class SetupGuardFilter implements Filter {
                 ? "DB 접속 정보(db.url)를 찾지 못했습니다." : error));
         out.print("</div>\n");
 
+        // 에러코드 기반 진단 (1045 Access denied 등)
+        java.util.List<String> hints = AppConfig.diagnose();
+        int code = AppConfig.lastErrorCode();
+        if (!hints.isEmpty()) {
+            out.print("<h2>이 오류의 원인");
+            if (code > 0) {
+                out.print(" <span class=\"muted\">(에러코드 " + code + ")</span>");
+            }
+            out.print("</h2>\n<ul class=\"hint\">\n");
+            for (int i = 0; i < hints.size(); i++) {
+                out.print("<li>" + escape(hints.get(i)) + "</li>\n");
+            }
+            out.print("</ul>\n");
+        }
+
         out.print("<p class=\"muted\" style=\"margin-top:10px\">읽은 설정 파일: ");
         out.print(source == null ? "없음" : "<code>" + escape(source) + "</code>");
         out.print("</p>\n");
