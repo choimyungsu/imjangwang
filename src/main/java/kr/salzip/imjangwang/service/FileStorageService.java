@@ -37,25 +37,98 @@ public class FileStorageService {
 
     private final ContentFileDao fileDao = new ContentFileDao();
 
-    /** 실제 저장 루트 디렉터리. */
+    /**
+     * 실제 저장 루트 디렉터리. 없으면 만들고, 만들 수 없으면 <b>사유를 담아</b> 예외를 던집니다.
+     */
     public File baseDir() throws IOException {
-        String configured = AppConfig.uploadBaseDir();
-        File dir;
-        if (configured != null && !configured.isEmpty()) {
-            dir = new File(configured);
-        } else {
-            String catalinaBase = System.getProperty("catalina.base");
-            if (catalinaBase != null && !catalinaBase.isEmpty()) {
-                dir = new File(catalinaBase, "imjangwang-upload");
-            } else {
-                String real = System.getProperty("imjangwang.upload.dir");
-                dir = real != null ? new File(real) : new File(System.getProperty("java.io.tmpdir"), "imjangwang-upload");
-            }
-        }
-        if (!dir.exists() && !dir.mkdirs()) {
-            throw new IOException("업로드 디렉터리를 만들 수 없습니다: " + dir.getAbsolutePath());
-        }
+        File dir = configuredDir();
+        ensureUsable(dir);
         return dir;
+    }
+
+    /** 화면 표시용 경로 (예외를 던지지 않음). */
+    public String describeBaseDir() {
+        return configuredDir().getAbsolutePath();
+    }
+
+    /** 업로드 가능한 상태인지 미리 확인합니다 (업로드 요청 처리 전 사전 점검). */
+    public void ensureWritable() throws IOException {
+        ensureUsable(configuredDir());
+    }
+
+    /**
+     * 설정된 업로드 경로를 계산합니다.
+     * <ol>
+     *   <li>upload.base.dir</li>
+     *   <li>$CATALINA_BASE/imjangwang-upload</li>
+     *   <li>java.io.tmpdir/imjangwang-upload</li>
+     * </ol>
+     */
+    private File configuredDir() {
+        String configured = AppConfig.uploadBaseDir();
+        if (configured != null && !configured.isEmpty()) {
+            return new File(configured);
+        }
+        String catalinaBase = System.getProperty("catalina.base");
+        if (catalinaBase != null && !catalinaBase.isEmpty()) {
+            return new File(catalinaBase, "imjangwang-upload");
+        }
+        String real = System.getProperty("imjangwang.upload.dir");
+        return real != null ? new File(real)
+                : new File(System.getProperty("java.io.tmpdir"), "imjangwang-upload");
+    }
+
+    /**
+     * 디렉터리를 사용 가능한 상태로 만듭니다.
+     * 실패하면 <b>무엇이 문제인지</b>를 한 줄에 담아 예외를 던집니다
+     * (권한 없음 / 상위 폴더 없음 / 경로가 파일임 / 오타).
+     */
+    private void ensureUsable(File dir) throws IOException {
+        if (dir.exists()) {
+            if (!dir.isDirectory()) {
+                throw new IOException("업로드 경로가 폴더가 아니라 파일입니다: " + dir.getAbsolutePath()
+                        + " · upload.base.dir 값을 확인하세요.");
+            }
+            if (!dir.canWrite()) {
+                throw new IOException("업로드 폴더에 쓰기 권한이 없습니다: " + dir.getAbsolutePath()
+                        + " · 톰캣 실행 계정에 쓰기 권한을 주세요 (예: chmod 755).");
+            }
+            return;
+        }
+        if (dir.mkdirs()) {
+            return;
+        }
+        throw new IOException(buildCreateFailure(dir));
+    }
+
+    private String buildCreateFailure(File dir) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("업로드 디렉터리를 만들 수 없습니다: ").append(dir.getAbsolutePath());
+
+        File parent = dir.getParentFile();
+        File existing = parent;
+        while (existing != null && !existing.exists()) {
+            existing = existing.getParentFile();
+        }
+        if (parent != null && !parent.exists()) {
+            sb.append(" · 상위 폴더가 없습니다: ").append(parent.getAbsolutePath());
+        }
+        if (existing == null) {
+            sb.append(" · 경로가 최상위부터 존재하지 않습니다(오타 가능성).");
+        } else {
+            sb.append(" · 만들 수 있는 가장 가까운 기존 폴더: ").append(existing.getAbsolutePath());
+            sb.append(existing.canWrite() ? " (쓰기 가능)" : " (쓰기 권한 없음)");
+        }
+        sb.append(" · upload.base.dir 을 비우면 ").append(defaultDirHint())
+                .append(" 를 자동으로 사용합니다.");
+        return sb.toString();
+    }
+
+    private String defaultDirHint() {
+        String catalinaBase = System.getProperty("catalina.base");
+        return (catalinaBase != null && !catalinaBase.isEmpty())
+                ? catalinaBase + "/imjangwang-upload"
+                : "$CATALINA_BASE/imjangwang-upload";
     }
 
     public static boolean allowedExtension(String filename) {
@@ -126,8 +199,14 @@ public class FileStorageService {
         return cf;
     }
 
-    /** 등록된 상대경로를 실제 파일로 해석 (path traversal 방지). */
-    public File resolve(String relativePath) throws IOException {
+    /**
+     * 등록된 상대경로를 실제 파일로 해석 (path traversal 방지).
+     *
+     * <p>읽기 전용 경로이므로 <b>디렉터리를 만들지 않습니다</b>. 업로드 폴더가
+     * 없거나 만들 수 없는 상태여도 예외를 던지지 않고 null 을 돌려주어
+     * 이미지 요청이 500 이 아니라 404 로 처리되게 합니다.</p>
+     */
+    public File resolve(String relativePath) {
         if (relativePath == null || relativePath.trim().isEmpty()) {
             return null;
         }
@@ -135,25 +214,25 @@ public class FileStorageService {
         if (rel.contains("..")) {
             return null;
         }
-        File root = baseDir();
-        File f = new File(root, rel);
-        String canonicalRoot = root.getCanonicalPath();
-        String canonicalFile = f.getCanonicalPath();
-        if (!canonicalFile.startsWith(canonicalRoot)) {
+        try {
+            File root = configuredDir();
+            File f = new File(root, rel);
+            String canonicalRoot = root.getCanonicalPath();
+            String canonicalFile = f.getCanonicalPath();
+            if (!canonicalFile.startsWith(canonicalRoot)) {
+                return null;
+            }
+            return f.isFile() ? f : null;
+        } catch (IOException e) {
             return null;
         }
-        return f.exists() ? f : null;
     }
 
     public void deletePhysical(String relativePath) {
-        try {
-            File f = resolve(relativePath);
-            if (f != null && f.isFile()) {
-                //noinspection ResultUnused
-                f.delete();
-            }
-        } catch (IOException ignore) {
-            // 파일이 없어도 무시
+        File f = resolve(relativePath);
+        if (f != null && f.isFile()) {
+            //noinspection ResultUnused
+            f.delete();
         }
     }
 

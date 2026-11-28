@@ -185,13 +185,43 @@ Tomcat 은 WAR 파일명을 **컨텍스트 경로(context path)** 로 사용합�
 
 WAR 내부 `upload/` 에 저장하면 **재배포 시 파일이 사라집니다.** 반드시 외부 경로를 지정하세요.
 
+### 권장: 비워 두기
+
 ```properties
 # db.properties
+upload.base.dir=
+```
+
+비우면 `$CATALINA_BASE/imjangwang-upload` 를 **자동 생성**해 사용합니다.
+WAR 를 재배포해도 유지되고, 경로를 잘못 적어 실패할 일이 없습니다.
+
+### 직접 지정할 때
+
+```properties
 upload.base.dir=/home/hosting_users/ACCOUNT/www/upload
 ```
 
-미지정 시 `$CATALINA_BASE/imjangwang-upload` 를 사용합니다.
+⚠️ **"업로드 디렉터리를 만들 수 없습니다: /home/계정/public_html/upload"** 가 나오는 경우
+
+이 예시 경로는 **설명용 가짜 경로**입니다. 서버마다 실제 경로가 다르므로 그대로 쓰면 실패합니다.
+확인할 것:
+
+| 원인 | 메시지에 나오는 단서 | 조치 |
+|---|---|---|
+| 상위 폴더 없음 | `상위 폴더가 없습니다: /home/계정` | 실제 존재하는 경로로 수정하거나 비우기 |
+| 쓰기 권한 없음 | `쓰기 권한 없음` | 톰캣 실행 계정에 권한 부여 (`chmod 755`) |
+| 경로가 파일임 | `폴더가 아니라 파일입니다` | 오타 확인 |
+| 상대경로 | — | 절대경로(`/...`)로 수정 |
+
+**경로가 잘못되어도 사이트는 정상 동작합니다** — 업로드만 실패하고, 실패 시 화면에 위 원인이 표시됩니다.
+
+현재 적용된 경로와 사용 가능 여부는 **`/admin/settings` → 운영 정보 → 업로드 경로** 에서 확인할 수 있습니다.
+
 백업 대상: **DB 덤프 + 이 디렉터리**.
+
+> **우선순위 주의**: `-DUPLOAD_BASE_DIR` 시스템 프로퍼티(또는 `UPLOAD_BASE_DIR` 환경변수)가
+> `db.properties` 의 `upload.base.dir` 보다 **우선**합니다.
+> `setenv.sh` 에 `-DUPLOAD_BASE_DIR` 가 남아 있으면 conf 파일을 고쳐도 반영되지 않습니다.
 
 ## 6. 최초 로그인 / 보안 조치
 

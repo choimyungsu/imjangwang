@@ -191,10 +191,14 @@ public class SetupGuardFilter implements Filter {
                 + "db.user=DB계정\n"
                 + "db.password=DB비밀번호\n"
                 + "db.driver=org.mariadb.jdbc.Driver\n"
-                + "upload.base.dir=/home/계정/public_html/upload\n"
+                + "upload.base.dir=\n"
                 + "upload.url.prefix=/media\n"
                 + "site.base.url=https://salzip.kr</pre>");
-        out.print("저장 후 톰캣만 재시작하면 됩니다. WAR 는 그대로 두어도 됩니다.</li>\n");
+        out.print("<b><code>upload.base.dir</code> 은 비워 두는 것을 권장합니다.</b> "
+                + "비우면 <code>$CATALINA_BASE/imjangwang-upload</code> 를 자동으로 만들고 사용합니다. "
+                + "직접 지정할 때는 <b>실제로 존재하는 폴더</b>여야 하며, "
+                + "서버마다 경로가 다르므로 남의 예시 경로를 그대로 쓰면 "
+                + "&quot;업로드 디렉터리를 만들 수 없습니다&quot; 오류가 납니다.</li>\n");
         out.print("<li>JVM 옵션으로 지정:<br>"
                 + "<code>-Dimjangwang.config=/경로/db.properties</code></li>\n");
         out.print("<li>환경변수로 지정:<br>"

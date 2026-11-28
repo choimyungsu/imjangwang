@@ -70,11 +70,19 @@ public class UploadServlet extends AdminBaseServlet {
             out.write(json.toString());
         } catch (IOException e) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            out.write("{\"error\":\"" + js(e.getMessage()) + "\"}");
+            // 경로 문제인지 파일 형식/용량 문제인지 화면에서 구분할 수 있게
+            // 실제 저장 경로와 upload.base.dir 값을 함께 돌려줍니다.
+            writeError(out, e.getMessage(), storage.describeBaseDir());
         } catch (IllegalStateException e) {
             resp.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-            out.write("{\"error\":\"파일 용량이 허용치를 초과했습니다.\"}");
+            writeError(out, "파일 용량이 허용치를 초과했습니다.", storage.describeBaseDir());
         }
+    }
+
+    private void writeError(PrintWriter out, String message, String uploadDir) {
+        String msg = (message == null || message.trim().isEmpty())
+                ? "업로드에 실패했습니다." : message;
+        out.write("{\"error\":\"" + js(msg) + "\",\"uploadDir\":\"" + js(uploadDir) + "\"}");
     }
 
     /** JSON 문자열 이스케이프. */

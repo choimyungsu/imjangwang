@@ -70,7 +70,26 @@
       <div class="panel-body" style="font-size:13px;color:var(--muted);line-height:1.9">
         <div>서버: Cafe24 Tomcat (JSP / Servlet)</div>
         <div>DB: MySQL (utf8mb4)</div>
-        <div>업로드 경로: <code>upload.base.dir</code> 설정 또는 <code>$CATALINA_BASE/imjangwang-upload</code></div>
+        <div>
+          업로드 경로:
+          <c:choose>
+            <c:when test="${uploadDirOk}">
+              <code><c:out value="${uploadDir}"/></code>
+              <span style="color:#1f7a44;font-weight:600">· 사용 가능</span>
+            </c:when>
+            <c:otherwise>
+              <code><c:out value="${uploadDir}"/></code>
+              <span style="color:#c0392b;font-weight:600">· 사용 불가</span>
+              <div style="margin-top:6px;padding:8px 10px;background:#fff6f5;border:1px solid #f2c9c4;border-radius:5px;color:#a5342a;word-break:break-all">
+                <c:out value="${uploadDirError}"/>
+              </div>
+              <div style="margin-top:6px">
+                <code>upload.base.dir</code> 을 <b>비우면</b>
+                <code>$CATALINA_BASE/imjangwang-upload</code> 를 자동으로 만들어 사용합니다.
+              </div>
+            </c:otherwise>
+          </c:choose>
+        </div>
         <div>세션 만료: 30분</div>
         <div>관리자 영역은 검색엔진에 노출되지 않습니다.</div>
       </div>
