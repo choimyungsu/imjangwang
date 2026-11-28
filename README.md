@@ -78,16 +78,47 @@
 
 ## 3. 빌드 & 배포
 
+### 로컬 빌드 (내 PC에서 WAR 만들기)
+
+**준비물은 JDK 8 하나뿐입니다.** Maven 은 저장소에 포함된 `mvnw`(Maven Wrapper)가 자동으로 내려받으므로 설치할 필요가 없습니다.
+
 ```bash
-mvn clean package                 # → target/imjangwang.war
+git clone https://github.com/choimyungsu/imjangwang.git
+cd imjangwang
+
+# Linux / macOS
+./mvnw clean package
+
+# Windows (cmd / PowerShell)
+mvnw.cmd clean package
 ```
+
+→ 결과물: `target/imjangwang.war` (약 1.8MB)
+
+| OS | JDK 8 설치 |
+|---|---|
+| Windows | [Adoptium Temurin 8](https://adoptium.net/temurin/releases/?version=8) 설치 후 `JAVA_HOME` 설정 |
+| macOS | `brew install --cask temurin@8` |
+| Ubuntu/Debian | `sudo apt install openjdk-8-jdk` |
+
+`JAVA_HOME` 이 잡혀 있는지 확인:
+```bash
+java -version     # openjdk version "1.8.0_xxx" 가 나와야 함
+```
+
+> **JDK 8 대신 상위 버전만 있다면?** `source/target 1.8` 로 컴파일하므로 JDK 11/17/21 에서도 그대로 빌드됩니다.
+> 단 이때는 `./mvnw clean package -Pstrict8` 을 쓰세요. `--release 8` 로 컴파일해 JDK 8 에 없는 API 사용을 컴파일 단계에서 잡아줍니다.
+
+### 상황별 빌드 명령
 
 | 상황 | 명령 |
 |---|---|
-| **Cafe24 배포용 (기본값)** | `mvn clean package` — Servlet 3.0 / source·target 1.8 |
-| JDK 8 API 엄격 검증 (로컬, JDK 9+) | `mvn clean package -Pstrict8` |
-| MySQL 드라이버로 빌드 | `mvn clean package -Pmysql` |
-| Tomcat 10 / 11 (jakarta) | `bash tools/migrate-jakarta.sh && mvn clean package -Pjakarta` |
+| **Cafe24 배포용 (기본값)** | `./mvnw clean package` — Servlet 3.0 / source·target 1.8 |
+| JDK 8 API 엄격 검증 (JDK 9+ 로컬) | `./mvnw clean package -Pstrict8` |
+| MySQL 드라이버로 빌드 | `./mvnw clean package -Pmysql` |
+| Tomcat 10 / 11 (jakarta) | `bash tools/migrate-jakarta.sh && ./mvnw clean package -Pjakarta` |
+
+> Windows 에서는 `./mvnw` 대신 `mvnw.cmd` 를 쓰세요.
 
 **Cafe24 배포**
 1. DB 생성 후 `database/01_schema.sql` → `02_initial_data.sql` → `03_indexes.sql` 순서로 실행
