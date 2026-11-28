@@ -10,13 +10,23 @@ import java.util.Map;
  */
 public class SiteConfigDao {
 
+    /**
+     * 내장 로고 경로.
+     * DB(iw_site_config)에 site.logo 값이 없거나 비어 있어도 헤더 로고 이미지가
+     * 사라지지 않도록 코드 기본값으로 항상 이 경로를 사용합니다.
+     */
+    public static final String DEFAULT_LOGO = "/assets/images/logo-imjangwang.png";
+
+    /** site.logo 를 이 값으로 저장하면 텍스트 로고로 강제합니다. */
+    public static final String LOGO_TEXT_SENTINEL = "-";
+
     private static final Map<String, String> DEFAULTS = new LinkedHashMap<String, String>();
 
     static {
         DEFAULTS.put("site.name", "임장왕");
         DEFAULTS.put("site.tagline", "지역 개발 정보 아카이브");
         DEFAULTS.put("site.description", "철도·도로·개발·부동산 이슈를 지역별로 축적하는 임장 정보 아카이브.");
-        DEFAULTS.put("site.logo", "");
+        DEFAULTS.put("site.logo", DEFAULT_LOGO);
         DEFAULTS.put("main.headline.count", "1");
         DEFAULTS.put("main.news.count", "6");
         DEFAULTS.put("site.youtube.channel", "https://www.youtube.com/");
@@ -35,6 +45,22 @@ public class SiteConfigDao {
         } catch (RuntimeException e) {
             // 테이블 미생성 시 기본값 사용
         }
+        /*
+         * DB 값이 빈 문자열이면 기본값을 유지합니다.
+         * 과거 시드(02_initial_data.sql)에서 site.logo 를 '' 로 넣은 환경에서는
+         * 이 보정이 없으면 헤더가 영원히 텍스트 로고로만 나옵니다.
+         */
+        for (Map.Entry<String, String> e : DEFAULTS.entrySet()) {
+            String v = map.get(e.getKey());
+            String def = e.getValue();
+            if (def != null && !def.trim().isEmpty() && (v == null || v.trim().isEmpty())) {
+                map.put(e.getKey(), def);
+            }
+        }
+        // 텍스트 로고 강제 센티널 처리
+        if (LOGO_TEXT_SENTINEL.equals(map.get("site.logo"))) {
+            map.put("site.logo", "");
+        }
         return map;
     }
 
@@ -46,8 +72,16 @@ public class SiteConfigDao {
         } catch (RuntimeException ignore) {
             // noop
         }
-        if (v == null) {
-            return DEFAULTS.get(key);
+        if (LOGO_TEXT_SENTINEL.equals(v)) {
+            return "";
+        }
+        // 빈 값이면 기본값으로 보정 (site.logo 등이 '' 로 저장된 경우 대비)
+        if (v == null || v.trim().isEmpty()) {
+            String def = DEFAULTS.get(key);
+            if (def != null && !def.trim().isEmpty()) {
+                return def;
+            }
+            return v;
         }
         return v;
     }
