@@ -1,4 +1,5 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib prefix="iw" tagdir="/WEB-INF/tags" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}" />
@@ -18,7 +19,7 @@
         <c:if test="${headline.hasThumb}">
           <div class="headline-media">
             <a href="<c:out value='${ctx}'/>/content/${headline.contentId}">
-              <img src="<c:out value='${headline.thumbUrl}'/>" alt="<c:out value='${headline.title}'/>" fetchpriority="high">
+              <img src="<iw:media value="${headline.thumbUrl}"/>" alt="<c:out value='${headline.title}'/>" fetchpriority="high">
             </a>
           </div>
         </c:if>
@@ -58,7 +59,7 @@
               <c:if test="${n.hasThumb}">
                 <div class="card-media">
                   <a href="<c:out value='${ctx}'/>/content/${n.contentId}">
-                    <img src="<c:out value='${n.thumbUrl}'/>" alt="<c:out value='${n.title}'/>" loading="lazy">
+                    <img src="<iw:media value="${n.thumbUrl}"/>" alt="<c:out value='${n.title}'/>" loading="lazy">
                   </a>
                   <c:if test="${not empty n.primaryName}"><span class="card-cat"><c:out value="${n.primaryName}"/></span></c:if>
                 </div>
@@ -91,7 +92,7 @@
             <c:if test="${it.hasThumb}">
               <div class="card-media">
                 <a href="<c:out value='${ctx}'/>/content/${it.contentId}">
-                  <img src="<c:out value='${it.thumbUrl}'/>" alt="<c:out value='${it.title}'/>" loading="lazy">
+                  <img src="<iw:media value="${it.thumbUrl}"/>" alt="<c:out value='${it.title}'/>" loading="lazy">
                 </a>
               </div>
             </c:if>
@@ -144,10 +145,10 @@
             <a class="video-thumb" href="<c:out value='${ctx}'/>/content/${v.contentId}">
               <c:choose>
                 <c:when test="${not empty yt}">
-                  <img src="<c:out value='${yt.thumbUrl}'/>" data-fallback="<c:out value='${yt.thumbFallbackUrl}'/>" alt="<c:out value='${v.title}'/>" loading="lazy">
+                  <img src="<iw:media value="${yt.thumbUrl}"/>" data-fallback="<iw:media value="${yt.thumbFallbackUrl}"/>" alt="<c:out value='${v.title}'/>" loading="lazy">
                 </c:when>
                 <c:otherwise>
-                  <img src="<c:out value='${v.thumbUrl}'/>" alt="<c:out value='${v.title}'/>" loading="lazy">
+                  <img src="<iw:media value="${v.thumbUrl}"/>" alt="<c:out value='${v.title}'/>" loading="lazy">
                 </c:otherwise>
               </c:choose>
               <span class="play" aria-hidden="true">&#9654;</span>

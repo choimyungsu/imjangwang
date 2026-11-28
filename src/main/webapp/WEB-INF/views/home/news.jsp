@@ -1,4 +1,5 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib prefix="iw" tagdir="/WEB-INF/tags" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}" />
@@ -43,7 +44,7 @@
                 <article class="article-row">
                   <c:if test="${it.hasThumb}">
                     <a class="thumb" href="<c:out value='${ctx}'/>/content/${it.contentId}" tabindex="-1" aria-hidden="true">
-                      <img src="<c:out value='${it.thumbUrl}'/>" alt="" loading="lazy">
+                      <img src="<iw:media value="${it.thumbUrl}"/>" alt="" loading="lazy">
                     </a>
                   </c:if>
                   <div class="body">

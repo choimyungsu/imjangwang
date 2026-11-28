@@ -4,6 +4,13 @@
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}" />
 <c:set var="isAdmin" value="${not empty loginAdmin}" />
+<%--
+  canonical / og:url 용 경로.
+  JSP 로 forward 된 뒤에는 requestURI 가 "/WEB-INF/views/..." 를 가리키므로
+  컨테이너가 forward 시점에 심어 둔 원래 요청 URI 를 우선 사용합니다.
+--%>
+<c:set var="canonicalPath" value="${requestScope['javax.servlet.forward.request_uri']}" />
+<c:if test="${empty canonicalPath}"><c:set var="canonicalPath" value="${pageContext.request.requestURI}" /></c:if>
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -15,12 +22,13 @@
 <meta property="og:site_name" content="<c:out value='${siteName}'/>">
 <meta property="og:title" content="<c:out value='${empty pageTitle ? siteName : pageTitle}'/>">
 <meta property="og:description" content="<c:out value='${empty pageDescription ? siteDescription : pageDescription}'/>">
-<meta property="og:url" content="<c:out value='${siteBaseUrl}'/>${pageContext.request.requestURI}">
+<meta property="og:url" content="<c:out value='${siteBaseUrl}'/>${canonicalPath}">
 <c:if test="${not empty ogImage}">
-<meta property="og:image" content="<c:out value="${fn:startsWith(ogImage, 'http') ? ogImage : siteBaseUrl}"/><c:if test="${not fn:startsWith(ogImage, 'http')}"><c:out value="${ogImage}"/></c:if>">
+<%-- og:image 는 절대 URL 이어야 하므로 siteBaseUrl + 컨텍스트 + 경로로 조립 --%>
+<meta property="og:image" content="<c:choose><c:when test="${fn:startsWith(ogImage, 'http')}"><c:out value="${ogImage}"/></c:when><c:otherwise><c:out value="${siteBaseUrl}"/><c:out value="${ctx}"/><c:out value="${ogImage}"/></c:otherwise></c:choose>">
 </c:if>
 <c:if test="${noindex}"><meta name="robots" content="noindex, nofollow"></c:if>
-<link rel="canonical" href="<c:out value='${siteBaseUrl}'/>${pageContext.request.requestURI}">
+<link rel="canonical" href="<c:out value='${siteBaseUrl}'/>${canonicalPath}">
 <link rel="stylesheet" href="<c:out value='${ctx}'/>/assets/css/style.css">
 <link rel="alternate" type="application/xml" title="사이트맵" href="<c:out value='${ctx}'/>/sitemap.xml">
 <c:if test="${not empty siteConfig['site.analytics.id']}">

@@ -87,10 +87,38 @@ mvn clean package -Pmysql       # MySQL Connector/J 로 교체 빌드
 ## 4. 업로드
 
 1. FTP/SFTP 로 Cafe24 Tomcat `webapps/` 에 업로드
-   - 컨텍스트 루트(`https://salzip.kr/`)로 서비스하려면 **`ROOT.war`** 로 이름 변경
-   - 하위 경로(`https://salzip.kr/imjangwang/`)라면 `imjangwang.war` 유지
 2. Tomcat 재시작 (호스팅 관리 화면 또는 `shutdown.sh` / `startup.sh`)
 3. 로그 확인: `logs/catalina.out` 에 `[imjangwang] 커넥션 풀 초기화 완료`
+
+### WAR 파일 이름 = 접속 경로
+
+Tomcat 은 WAR 파일명을 **컨텍스트 경로(context path)** 로 사용합니다. 원하는 주소에 따라 이름을 정하세요.
+
+| WAR 파일명 | 접속 주소 | 컨텍스트 |
+|---|---|---|
+| `ROOT.war` | `https://salzip.kr/` | `""` (빈 값) |
+| `salzip.war` | `https://salzip.kr/salzip/` | `/salzip` |
+| `imjangwang.war` | `https://salzip.kr/imjangwang/` | `/imjangwang` |
+
+**어느 이름으로 올려도 동작합니다.** 코드가 컨텍스트 경로를 자동으로 반영하기 때문입니다.
+
+| 항목 | 처리 방식 |
+|---|---|
+| CSS/JS/이미지 (JSP) | `WEB-INF/tags/media.tag` 가 `contextPath` 를 붙여 출력 |
+| 업로드 파일 (`/media/...`) | `UploadServlet` 응답 JSON 의 `url` 에 컨텍스트 포함 |
+| 리다이렉트 | `getContextPath()` 사용 |
+| `robots.txt` | `Disallow`/`Sitemap` 에 컨텍스트 반영 |
+| `sitemap.xml` | `site.base.url` + 컨텍스트 |
+| `canonical` / `og:url` | forward 이전 요청 URI 사용 (JSP 경로 노출 방지) |
+
+> **권장: `ROOT.war`** — 주소에 `/salzip` 이 붙지 않아 짧고, SEO 상 중복 URL 이 생기지 않습니다.
+> `salzip.war` 로 올리면 `https://salzip.kr/salzip/...` 가 정식 주소가 되므로
+> `site.base.url` 은 `https://salzip.kr` 그대로 두어도 되지만(코드가 컨텍스트를 더함),
+> 도메인 루트(`https://salzip.kr/`)로 리다이렉트를 걸어두는 편이 좋습니다.
+
+⚠️ **같은 WAR 을 두 이름으로 동시에 올리지 마세요.** `ROOT.war` 와 `salzip.war` 가 함께 있으면
+같은 콘텐츠가 두 URL 로 노출되어 검색엔진 중복 색인과 조회수 중복 집계가 발생합니다.
+
 
 ## 5. 업로드 디렉터리 (중요)
 

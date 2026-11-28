@@ -57,7 +57,9 @@ public class UploadServlet extends AdminBaseServlet {
                 json.append('{');
                 json.append("\"fileId\":").append(cf.getFileId()).append(',');
                 json.append("\"originalName\":\"").append(js(cf.getOriginalName())).append("\",");
-                json.append("\"url\":\"").append(js(cf.getUrl())).append("\",");
+                // 컨텍스트 경로를 붙여야 WAR 파일명(salzip.war 등)과 무관하게 미리보기가 뜬다
+                json.append("\"url\":\"").append(js(req.getContextPath() + cf.getUrl())).append("\",");
+                json.append("\"path\":\"").append(js(cf.getUrl())).append("\",");
                 json.append("\"size\":").append(cf.getFileSize()).append(',');
                 json.append("\"sizeText\":\"").append(js(cf.getSizeText())).append("\",");
                 json.append("\"isImage\":").append(cf.isImage()).append(',');

@@ -64,6 +64,19 @@ public abstract class BaseServlet extends HttpServlet {
         req.setAttribute("currentPath", req.getRequestURI());
         req.setAttribute("currentQuery", req.getParameter("q"));
 
+        // canonical / og:url 용 현재 페이지 경로 (컨텍스트 포함, 예: /salzip/content/1)
+        // JSP 로 forward 된 뒤에는 getRequestURI() 가 "/WEB-INF/views/..." 를 돌려주므로
+        // forward 직전 URI(javax.servlet.forward.request_uri)를 우선 사용합니다.
+        String canonicalPath = null;
+        Object forwardedUri = req.getAttribute("javax.servlet.forward.request_uri");
+        if (forwardedUri instanceof String && !((String) forwardedUri).isEmpty()) {
+            canonicalPath = (String) forwardedUri;
+        }
+        if (canonicalPath == null) {
+            canonicalPath = req.getRequestURI();
+        }
+        req.setAttribute("canonicalPath", canonicalPath);
+
         // 오늘 날짜 (신문형 지면 표기)
         java.time.LocalDate today = java.time.LocalDate.now();
         String[] week = {"월", "화", "수", "목", "금", "토", "일"};

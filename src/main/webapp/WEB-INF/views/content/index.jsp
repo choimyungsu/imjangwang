@@ -1,4 +1,5 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib prefix="iw" tagdir="/WEB-INF/tags" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}" />
@@ -47,7 +48,7 @@
     <%-- YOUTUBE: 영상 플레이어 --%>
     <c:if test="${ct.contentType eq 'YOUTUBE' and not empty yt}">
       <div class="embed-wrap" data-lazy-embed="<c:out value='${yt.videoId}'/>">
-        <img src="<c:out value='${yt.thumbUrl}'/>" data-fallback="<c:out value='${yt.thumbFallbackUrl}'/>"
+        <img src="<iw:media value="${yt.thumbUrl}"/>" data-fallback="<iw:media value="${yt.thumbFallbackUrl}"/>"
              alt="<c:out value='${ct.title}'/>" style="width:100%;height:100%;object-fit:cover">
         <a class="play js-play" href="<c:out value='${yt.safeUrl}'/>" style="position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:46px;text-shadow:0 2px 16px rgba(0,0,0,.6)">&#9654;</a>
       </div>
@@ -65,7 +66,7 @@
     <%-- POST / LINK / DOCUMENT: 대표 이미지 --%>
     <c:if test="${(ct.contentType eq 'POST' or ct.contentType eq 'LINK' or ct.contentType eq 'DOCUMENT') and ct.hasThumb}">
       <figure class="article-figure">
-        <img src="<c:out value='${ct.thumbUrl}'/>" alt="<c:out value='${ct.title}'/>">
+        <img src="<iw:media value="${ct.thumbUrl}"/>" alt="<c:out value='${ct.title}'/>">
       </figure>
     </c:if>
 
@@ -73,8 +74,8 @@
     <c:if test="${ct.contentType eq 'GALLERY' and not empty images}">
       <div class="gallery-grid">
         <c:forEach var="img" items="${images}">
-          <a href="<c:out value='${img.url}'/>" target="_blank" rel="noopener">
-            <img src="<c:out value='${img.url}'/>" alt="<c:out value='${img.originalName}'/>" loading="lazy">
+          <a href="<iw:media value="${img.url}"/>" target="_blank" rel="noopener">
+            <img src="<iw:media value="${img.url}"/>" alt="<c:out value='${img.originalName}'/>" loading="lazy">
           </a>
         </c:forEach>
       </div>
@@ -108,7 +109,7 @@
         <c:forEach var="f" items="${documents}">
           <li>
             <span class="name"><span class="ext"><c:out value="${f.extension}"/></span><span><c:out value="${f.originalName}"/></span></span>
-            <a class="btn btn-sm" href="<c:out value='${f.url}'/>" download>내려받기 <span class="size">(<c:out value="${f.sizeText}"/>)</span></a>
+            <a class="btn btn-sm" href="<iw:media value="${f.url}"/>" download>내려받기 <span class="size">(<c:out value="${f.sizeText}"/>)</span></a>
           </li>
         </c:forEach>
       </ul>
@@ -193,7 +194,7 @@
             <c:if test="${r.hasThumb}">
               <div class="card-media">
                 <a href="<c:out value='${ctx}'/>/content/${r.contentId}">
-                  <img src="<c:out value='${r.thumbUrl}'/>" alt="<c:out value='${r.title}'/>" loading="lazy">
+                  <img src="<iw:media value="${r.thumbUrl}"/>" alt="<c:out value='${r.title}'/>" loading="lazy">
                 </a>
               </div>
             </c:if>

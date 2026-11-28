@@ -1,4 +1,5 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib prefix="iw" tagdir="/WEB-INF/tags" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <%@ include file="/WEB-INF/views/admin/layout-head.jsp" %>
@@ -91,7 +92,7 @@
             <li class="upload-item" data-file-id="${f.fileId}">
               <div class="preview">
                 <c:choose>
-                  <c:when test="${f.image}"><img src="<c:out value='${f.url}'/>" alt="<c:out value='${f.originalName}'/>"></c:when>
+                  <c:when test="${f.image}"><img src="<iw:media value="${f.url}"/>" alt="<c:out value='${f.originalName}'/>"></c:when>
                   <c:otherwise><span class="doc"><c:out value="${f.extension}"/></span></c:otherwise>
                 </c:choose>
               </div>

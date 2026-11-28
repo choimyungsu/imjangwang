@@ -19,6 +19,10 @@ import java.util.List;
 /**
  * SEO: /sitemap.xml (동적 생성)
  * 공개 콘텐츠·카테고리 URL 을 포함합니다. 관리자 영역은 제외.
+ *
+ * <p>WAR 파일명이 곧 컨텍스트 경로가 됩니다.
+ * {@code ROOT.war} → "" , {@code salzip.war} → "/salzip".
+ * sitemap 의 loc 는 실제 접근 가능한 URL 이어야 하므로 컨텍스트를 붙입니다.</p>
  */
 @WebServlet(name = "SitemapServlet", urlPatterns = {"/sitemap.xml"})
 public class SitemapServlet extends HttpServlet {
@@ -32,7 +36,8 @@ public class SitemapServlet extends HttpServlet {
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         resp.setContentType("application/xml; charset=UTF-8");
         resp.setHeader("Cache-Control", "public, max-age=1800");
-        String base = AppConfig.siteBaseUrl();
+        // site.base.url 이 도메인 루트이므로 컨텍스트 경로를 붙여야 실제 URL 이 된다.
+        String base = AppConfig.siteBaseUrl() + req.getContextPath();
 
         PrintWriter out = resp.getWriter();
         out.println("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
