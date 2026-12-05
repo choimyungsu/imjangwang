@@ -118,6 +118,16 @@
 
 **업로드 파일**: DB에는 상대경로만 저장. 실제 파일은 `upload.base.dir` (권장: 웹루트 밖) → 재배포 시에도 보존.
 
+### ⚠ 인덱스 키 길이 (1071 / 1709 오류 예방)
+
+Cafe24 MariaDB 10.1 은 InnoDB `ROW_FORMAT=COMPACT` + `large_prefix OFF` 인 경우가 많아 **인덱스 키 최대 길이가 767바이트**입니다.
+utf8mb4 는 문자당 4바이트이므로 **인덱스에 넣는 컬럼은 `VARCHAR(190)` 이하**여야 합니다.
+
+- `1071 Specified key was too long; max key length is 767 bytes` / `1709 Index column size too large`
+- 카페24에서 `04_apt_schema.sql` 실행 시 이 오류가 나면 위 규칙을 적용한 최신 버전을 사용하세요.
+  (`complex_name VARCHAR(180)`=720B, `complex_slug VARCHAR(160)`=640B 로 조정되어 있습니다.)
+- 새 테이블·새 인덱스를 추가할 때도 같은 기준을 지켜 주세요.
+
 ---
 
 ## 3. 빌드 & 배포

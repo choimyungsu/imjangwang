@@ -7,6 +7,13 @@
 --  ※ 기존 12개 테이블(iw_category 등)은 건드리지 않고 테이블만 추가합니다.
 --    시세 메뉴는 기존 콘텐츠(/news, /category, /content)와 완전히 분리된
 --    별도 영역으로 동작하므로 기존 화면에는 영향이 없습니다.
+--
+--  [인덱스 길이 주의]
+--    Cafe24 MariaDB 10.1 은 InnoDB ROW_FORMAT=COMPACT / large_prefix OFF 인
+--    경우가 많아 인덱스 키 최대 길이가 767 바이트입니다.
+--    utf8mb4 는 문자당 4 바이트이므로 767 / 4 = 191 문자까지 인덱스에 사용할 수 있습니다.
+--    (1017/1071/1709 "Specified key was too long" 오류의 원인)
+--    → 인덱스에 들어가는 컬럼은 VARCHAR(190) 이하로 유지하세요.
 -- =====================================================================
 
 SET NAMES utf8mb4;
@@ -17,19 +24,21 @@ SET NAMES utf8mb4;
 CREATE TABLE IF NOT EXISTS iw_apt_complex (
     complex_id     BIGINT       NOT NULL AUTO_INCREMENT,
 
-    complex_name   VARCHAR(200) NOT NULL COMMENT '단지명',
-    complex_slug   VARCHAR(220) NOT NULL COMMENT 'URL 식별자',
+    -- 인덱스 키 767B 제한(utf8mb4 4B/문자) → 190자 이하 유지
+    --   complex_name 180자 = 720B (단독 인덱스) / complex_slug 160자 = 640B (유니크)
+    complex_name   VARCHAR(180) NOT NULL COMMENT '단지명',
+    complex_slug   VARCHAR(160) NOT NULL COMMENT 'URL 식별자',
 
     region_sido    VARCHAR(50)  NOT NULL DEFAULT '인천광역시',
     region_sigungu VARCHAR(50)  NOT NULL DEFAULT '검단구',
     dong           VARCHAR(60)  NULL COMMENT '법정동',
-    address        VARCHAR(300) NULL COMMENT '도로명 주소',
+    address        VARCHAR(250) NULL COMMENT '도로명 주소',
 
     built_year     INT          NULL COMMENT '사용승인 연도',
     households     INT          NULL COMMENT '총 세대수',
     building_count INT          NULL COMMENT '동 수',
     max_floor      INT          NULL COMMENT '최고 층수',
-    builder        VARCHAR(120) NULL COMMENT '시공사',
+    builder        VARCHAR(100) NULL COMMENT '시공사',
 
     lat            DECIMAL(10,7) NULL,
     lng            DECIMAL(10,7) NULL,
