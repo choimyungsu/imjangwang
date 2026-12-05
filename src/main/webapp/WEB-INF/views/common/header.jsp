@@ -99,6 +99,9 @@
         <li class="${fn:contains(currentPath, '/news') ? 'is-active' : ''}">
           <a href="<c:out value='${ctx}'/>/news">전체 소식</a>
         </li>
+        <li class="${fn:startsWith(currentPath, '/apt') ? 'is-active' : ''}">
+          <a href="<c:out value='${ctx}'/>/apt">시세</a>
+        </li>
       </ul>
     </div>
   </nav>

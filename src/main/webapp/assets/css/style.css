@@ -714,3 +714,89 @@ mark { background: #ffe9a8; color: inherit; padding: 0 2px; border-radius: 2px; 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+/* ======================================================================
+   시세 (아파트 실거래) — 기존 규칙은 건드리지 않는 append 전용 블록
+   ====================================================================== */
+.apt-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+.apt-summary .stat-card .value { font-size: 21px; }
+
+.apt-sort { font-family: var(--sans); font-size: 11px; font-weight: 700; color: var(--accent); border: 1px solid #f5c2c4; background: var(--accent-soft); padding: 1px 7px; border-radius: 100px; margin-left: 7px; vertical-align: middle; letter-spacing: 0; }
+
+.apt-table td.apt-name { min-width: 190px; }
+.apt-table td.apt-name strong { font-size: 14.5px; font-weight: 700; letter-spacing: -0.02em; }
+.apt-table td.apt-name a:hover strong { color: var(--accent); }
+.apt-table .apt-sub { display: block; margin-top: 3px; font-size: 11.5px; color: var(--muted-light); font-weight: 400; }
+.apt-price { font-family: var(--serif); font-weight: 800; font-size: 15px; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
+.apt-area { display: inline-block; font-size: 12px; font-weight: 600; color: var(--ink-soft); background: var(--paper-alt); border: 1px solid var(--line); border-radius: 2px; padding: 1px 7px; white-space: nowrap; }
+.apt-no-trade { font-size: 12.5px; color: var(--muted-light); }
+.apt-caption { margin: 12px 0 0; font-size: 11.5px; color: var(--muted-light); line-height: 1.6; }
+
+/* 상세: 요약 히어로 */
+.apt-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: center; background: var(--paper-alt); border-top: 3px solid var(--ink); border-bottom: 1px solid var(--line); padding: 22px 24px; margin-bottom: 24px; }
+.apt-hero-label { display: block; font-size: 11.5px; color: var(--muted); letter-spacing: .06em; }
+.apt-hero-price { display: block; font-family: var(--serif); font-size: clamp(28px, 4vw, 40px); font-weight: 800; letter-spacing: -0.035em; line-height: 1.15; margin-top: 4px; }
+.apt-hero-meta { display: block; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.apt-hero-chips { display: flex; gap: 10px; }
+.apt-kpi { background: #fff; border: 1px solid var(--line); border-radius: 3px; padding: 10px 15px; min-width: 104px; }
+.apt-kpi-label { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.apt-kpi-value { display: block; margin-top: 3px; font-family: var(--serif); font-size: 18px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+.apt-kpi-value.is-up { color: var(--accent); }
+.apt-kpi-value.is-down { color: var(--blue); }
+
+/* 상세: 차트 */
+.apt-chart-panel .panel-head { justify-content: space-between; }
+.apt-legend { font-size: 11.5px; font-weight: 600; color: var(--muted); margin-left: 14px; letter-spacing: 0; }
+.apt-legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: middle; }
+.apt-legend .dot-trade { background: var(--accent); }
+.apt-legend .dot-jeonse { background: var(--blue); }
+.apt-range { font-size: 11.5px; color: var(--muted-light); letter-spacing: 0; }
+.apt-chart-wrap { position: relative; width: 100%; }
+.apt-chart-wrap canvas { display: block; width: 100%; }
+.apt-chart-volume { margin-top: 16px; border-top: 1px dashed var(--line); padding-top: 14px; }
+
+/* 상세: 통계 2단 */
+.apt-stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.apt-mini-table th { background: transparent; width: 42%; font-weight: 600; color: var(--muted); }
+.apt-mini-table td { font-size: 14px; }
+.apt-mini-table td strong { font-family: var(--serif); font-size: 16px; font-weight: 800; }
+
+/* 상세: 분석 */
+.apt-insights { list-style: none; margin: 0; padding: 0; counter-reset: ins; }
+.apt-insights li { position: relative; padding: 9px 0 9px 26px; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.65; color: var(--ink-soft); counter-increment: ins; }
+.apt-insights li:last-child { border-bottom: 0; }
+.apt-insights li::before { content: counter(ins); position: absolute; left: 0; top: 10px; font-family: var(--serif); font-size: 12px; font-weight: 800; color: var(--accent); width: 17px; height: 17px; line-height: 17px; text-align: center; background: var(--accent-soft); border-radius: 50%; }
+.apt-note { margin: 14px 0 0; font-size: 11.5px; color: var(--muted-light); line-height: 1.6; }
+.apt-muted { color: var(--muted); font-size: 13.5px; }
+.apt-pad { padding: 22px 18px; margin: 0; }
+.apt-foot-actions { margin-top: 26px; }
+.apt-back { display: inline-block; font-size: 13px; font-weight: 600; padding: 9px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); color: var(--ink-soft); }
+.apt-back:hover { border-color: var(--ink); color: var(--ink); }
+
+@media (max-width: 900px) {
+    .apt-hero { grid-template-columns: 1fr; gap: 16px; }
+    .apt-stat-grid { grid-template-columns: 1fr; gap: 16px; }
+}
+@media (max-width: 720px) {
+    .apt-summary { grid-template-columns: 1fr 1fr; gap: 8px; }
+    .apt-summary .stat-card:first-child { grid-column: 1 / -1; }
+    .apt-summary .stat-card { padding: 12px 13px; }
+    .apt-summary .stat-card .value { font-size: 17px; }
+    .apt-hero { padding: 18px 16px; }
+    .apt-hero-chips { flex-wrap: wrap; }
+    .apt-kpi { flex: 1 1 calc(50% - 5px); min-width: 0; padding: 9px 11px; }
+    .apt-kpi-value { font-size: 16px; }
+
+    /* 표 → 카드형 (모바일 가로 스크롤 방지) */
+    .apt-table thead { display: none; }
+    .apt-table, .apt-table tbody, .apt-table tr, .apt-table td { display: block; width: 100%; }
+    .apt-table tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .apt-table tr:last-child { border-bottom: 0; }
+    .apt-table td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 3px 15px; text-align: right; }
+    .apt-table td::before { content: attr(data-label); font-size: 11.5px; color: var(--muted); font-weight: 600; text-align: left; flex: 0 0 auto; }
+    .apt-table td.apt-name { display: block; text-align: left; padding-bottom: 7px; }
+    .apt-table td.apt-name::before { display: none; }
+    .apt-table td.num { font-size: 12.5px; }
+    .apt-table td[data-label=""]::before { display: none; }
+    .apt-mini-table th { width: 45%; }
+}
