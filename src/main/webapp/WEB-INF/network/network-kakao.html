@@ -354,6 +354,7 @@
     <!-- 하단: 노선 탭 + 선택 노선 타임라인 -->
     <div class="fixed bottom-2 left-2 right-2 md:bottom-3 md:left-3 md:right-3 z-[1000] pointer-events-none flex justify-center">
         <div class="glass-panel rounded-2xl px-2.5 py-1.5 md:px-3.5 md:py-2 pointer-events-auto max-w-4xl w-full shadow-2xl">
+            <div id="line-filter" class="flex items-center gap-1 overflow-x-auto no-scrollbar mb-1 pb-1.5 border-b border-slate-200/70"></div>
             <div class="flex items-center justify-between gap-2 mb-1">
                 <div id="line-tabs" class="flex items-center gap-1 overflow-x-auto no-scrollbar"></div>
                 <button id="undo-chip" title="마지막 역 추가/삭제를 되돌립니다" class="hidden shrink-0 max-w-[46vw] sm:max-w-none truncate px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-black hover:bg-rose-100 active:scale-95 transition">되돌리기</button>
@@ -840,6 +841,10 @@
          * ============================================================ */
         const LINES = [];
         const LINE_BY_ID = {};
+
+        /* 노선 표시/숨김 (사용자가 선택한 노선만 보기) */
+        const LINE_VIS_KEY = 'iw_metro_visible_v1';
+        let hiddenLineIds = {};
 
         let map = null;
         let mapEl = null;
@@ -1754,10 +1759,139 @@
         const badgeRowEl = document.getElementById('badge-row');
         const followSelect = document.getElementById('follow-select');
 
+        /* ---------- 노선 표시/숨김 ---------- */
+        function loadHiddenIds() {
+            hiddenLineIds = {};
+            try {
+                const raw = localStorage.getItem(LINE_VIS_KEY);
+                const arr = raw ? JSON.parse(raw) : [];
+                if (Array.isArray(arr)) arr.forEach(id => { if (id) hiddenLineIds[id] = true; });
+            } catch (err) { hiddenLineIds = {}; }
+        }
+
+        function saveHiddenIds() {
+            try {
+                const list = Object.keys(hiddenLineIds).filter(id => hiddenLineIds[id]);
+                localStorage.setItem(LINE_VIS_KEY, JSON.stringify(list));
+            } catch (err) { /* 저장 실패 무시 */ }
+        }
+
+        function isLineVisible(id) { return !hiddenLineIds[id]; }
+
+        function visibleLines() { return LINES.filter(l => isLineVisible(l.id)); }
+
+        function applyLineVisibility(line) {
+            if (!line) return;
+            const on = isLineVisible(line.id);
+            if (line.train) line.train.setMap(on ? map : null);
+            if (line.markers) line.markers.forEach(mk => mk.setVisible(on));
+            if (line.handles) line.handles.forEach(h => h.marker.setMap(null));
+            Object.keys(line.layers || {}).forEach(k => {
+                if (line.layers[k]) line.layers[k].setMap(on ? map : null);
+            });
+
+            if (dashboardsEl) {
+                const card = dashboardsEl.querySelector('[data-line-row="' + line.id + '"]');
+                if (card) card.style.opacity = on ? '1' : '0.35';
+            }
+            if (lineTabsEl) {
+                const tab = lineTabsEl.querySelector('[data-line-tab="' + line.id + '"]');
+                if (tab) tab.style.opacity = on ? '1' : '0.35';
+            }
+        }
+
+        function applyAllVisibility() {
+            LINES.forEach(applyLineVisibility);
+            renderLineFilter();
+            renderBadges();
+            rebuildFollowOptions();
+            buildVectorBaseMap();
+        }
+
+        function setLineVisible(id, visible) {
+            if (visible) delete hiddenLineIds[id]; else hiddenLineIds[id] = true;
+            saveHiddenIds();
+            if (!visible && activeLineId === id) {
+                const first = visibleLines()[0];
+                if (first) selectLine(first.id);
+            }
+            applyAllVisibility();
+        }
+
+        function setAllLinesVisible(visible) {
+            hiddenLineIds = {};
+            if (!visible) LINES.forEach(l => { hiddenLineIds[l.id] = true; });
+            saveHiddenIds();
+            const first = visibleLines()[0];
+            if (first) selectLine(first.id);
+            applyAllVisibility();
+        }
+
+        function renderLineFilter() {
+            const el = document.getElementById('line-filter');
+            if (!el) return;
+            if (!LINES.length) { el.innerHTML = ''; return; }
+
+            const allOn = LINES.every(l => isLineVisible(l.id));
+            const parts = [];
+            parts.push('<button data-vis-all="1" title="모든 노선을 다시 표시합니다" class="shrink-0 px-2 py-1 rounded-lg text-[10px] font-black border transition '
+                + (allOn ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50')
+                + '">전체 보기</button>');
+
+            LINES.forEach(l => {
+                const on = isLineVisible(l.id);
+                parts.push('<button data-vis-line="' + l.id + '" title="' + (l.label || l.shortLabel) + '" class="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border transition '
+                    + (on ? 'bg-white text-slate-900 border-slate-300 shadow-sm' : 'bg-slate-100 text-slate-400 border-slate-200')
+                    + '">'
+                    + '<span class="inline-flex items-center justify-center w-4 h-4 rounded-full text-white text-[8px] font-black" style="background:' + (on ? l.color : '#94a3b8') + ';">' + l.badge + '</span>'
+                    + '<span>' + l.shortLabel + '</span>'
+                    + '<span class="text-[9px]">' + (on ? '✓' : '+') + '</span>'
+                    + '</button>');
+            });
+            el.innerHTML = parts.join('');
+        }
+
+        /* ---------- DB 노선 로딩 ---------- */
+        function loadMetroLines() {
+            const ctx = '__IW_CTX__';
+            return fetch(ctx + '/api/metro/lines', { credentials: 'same-origin' })
+                .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                .then(data => {
+                    const list = (data && Array.isArray(data.lines)) ? data.lines : [];
+                    if (!list.length) throw new Error('등록된 노선이 없습니다');
+                    list.forEach(cfg => {
+                        try { registerLine(cfg); }
+                        catch (err) { console.warn('[metro] 노선 등록 실패', cfg && cfg.id, err); }
+                    });
+                    if (data && data.center && map) {
+                        map.setCenter(toLatLng(data.center.lat, data.center.lng));
+                    }
+                })
+                .catch(err => {
+                    console.warn('[metro] DB 노선을 불러오지 못해 기본 노선으로 표시합니다.', err);
+                    if (typeof BASE_LINE_CONFIGS !== 'undefined' && BASE_LINE_CONFIGS.length) {
+                        BASE_LINE_CONFIGS.forEach(cfg => {
+                            try { registerLine(cfg); } catch (e) { console.warn(e); }
+                        });
+                    }
+                })
+                .then(() => {
+                    /* 사용자가 지도에서 직접 그린 노선 복원 */
+                    readUserLines().forEach(entry => {
+                        try {
+                            if (!entry || !Array.isArray(entry.stations) || entry.stations.length < 2) return;
+                            registerLine(userCfgFromEntry(entry));
+                        } catch (err) {
+                            console.warn('[draw] 사용자 노선을 복원하지 못했습니다.', err);
+                        }
+                    });
+                });
+        }
+
         function renderBadges() {
             if (!badgeRowEl) return;
             badgeRowEl.innerHTML = LINES.map(l =>
-                `<span class="inline-flex items-center justify-center min-w-[20px] w-5 h-5 px-1 rounded-full text-white font-black text-[9px] ring-2 ring-slate-900" style="background:${l.color};">${l.badge}</span>`
+                `<span class="inline-flex items-center justify-center min-w-[20px] w-5 h-5 px-1 rounded-full text-white font-black text-[9px] ring-2 ring-slate-900" style="background:${l.color};opacity:${isLineVisible(l.id) ? '1' : '0.3'};">${l.badge}</span>`
             ).join('');
         }
 
@@ -1900,6 +2034,7 @@
             createDashboardCard(line);
             createLineTab(line);
             renderBadges();
+            renderLineFilter();
             rebuildFollowOptions();
             updateDirectionBadge(line);
             buildVectorBaseMap();
@@ -2666,7 +2801,8 @@
         function rebuildFollowOptions() {
             if (!followSelect) return;
             followSelect.innerHTML = '<option value="none">추적 끔</option>' +
-                LINES.map(l => `<option value="${l.id}">${l.shortLabel} 추적</option>`).join('');
+                LINES.filter(l => isLineVisible(l.id))
+                     .map(l => `<option value="${l.id}">${l.shortLabel} 추적</option>`).join('');
             followSelect.value = (followTarget && LINE_BY_ID[followTarget]) ? followTarget : 'none';
         }
 
@@ -2981,25 +3117,22 @@
             });
 
             buildVectorBaseMap();
-
-            registerLine(BASE_LINE_CONFIGS[0]);
-
-            readUserLines().forEach(entry => {
-                try {
-                    if (!entry || !Array.isArray(entry.stations) || entry.stations.length < 2) return;
-                    registerLine(userCfgFromEntry(entry));
-                } catch (err) {
-                    console.warn('[draw] 사용자 노선을 복원하지 못했습니다.', err);
-                }
-            });
-
-            selectLine('daegang');
-            rebuildFollowOptions();
-            setFollowMode('none');
+            loadHiddenIds();
 
             map.setMapTypeId(kakao.maps.MapTypeId.ROADMAP);
-            const dg = LINE_BY_ID['daegang'];
-            if (dg) fitToCoords(dg.coords, 8);
+
+            /* DB(관리자 등록) 노선을 불러옵니다. 실패하면 기본 노선으로 대체됩니다. */
+            loadMetroLines().then(() => {
+                rebuildFollowOptions();
+                setFollowMode('none');
+
+                const first = visibleLines()[0] || LINES[0];
+                if (first) {
+                    selectLine(first.id);
+                    if (first.coords && first.coords.length > 1) fitToCoords(first.coords, 8);
+                }
+                applyAllVisibility();
+            });
 
             lastFrameTime = performance.now();
             requestAnimationFrame(animate);
@@ -3149,11 +3282,26 @@
             LINES.forEach(line => toggleDirection(line, false));
         });
 
+        /* 노선 표시/숨김 칩 */
+        const lineFilterEl = document.getElementById('line-filter');
+        if (lineFilterEl) {
+            lineFilterEl.addEventListener('click', ev => {
+                const allBtn = ev.target.closest('[data-vis-all]');
+                if (allBtn) { setAllLinesVisible(true); return; }
+
+                const chip = ev.target.closest('[data-vis-line]');
+                if (!chip) return;
+                const id = chip.dataset.visLine;
+                setLineVisible(id, !isLineVisible(id));
+            });
+        }
+
         document.getElementById('btn-fit-bounds').addEventListener('click', () => {
             if (!map) return;
             setFollowMode('none');
             const all = [];
-            LINES.forEach(l => { l.coords.forEach(c => all.push(c)); });
+            const targets = visibleLines().length ? visibleLines() : LINES;
+            targets.forEach(l => { (l.coords || []).forEach(c => all.push(c)); });
             if (all.length) fitToCoords(all, 11);
         });
 
