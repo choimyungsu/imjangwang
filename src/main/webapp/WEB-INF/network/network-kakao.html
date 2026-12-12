@@ -277,10 +277,6 @@
                 <button data-mapstyle="skyview" class="mapstyle-btn px-2 py-1.5 rounded-lg hover:text-slate-900 transition">스카이뷰</button>
                 <button data-mapstyle="hybrid" class="mapstyle-btn px-2 py-1.5 rounded-lg hover:text-slate-900 transition">항공</button>
             </div>
-
-            <button id="btn-key" title="카카오 JavaScript 키 변경" class="p-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 shadow-sm transition">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a4 4 0 10-3.87 5H9l-1 1H6v2H4v2H2v-3l6.13-6.13A4 4 0 0115 7z"/><circle cx="16.5" cy="5.5" r="1.2" fill="currentColor" stroke="none"/></svg>
-            </button>
         </div>
     </div>
 
@@ -3911,9 +3907,8 @@
             });
         });
 
-        document.getElementById('btn-key').addEventListener('click', () => {
-            showKeyGate('JavaScript 키를 변경하면 지도를 다시 불러옵니다.', 'info');
-        });
+        /* 카카오 키 변경 아이콘은 제거되었습니다.
+           키는 /admin/metro 화면에서만 관리하며, 키가 없을 때는 자동으로 입력 게이트가 뜹니다. */
 
         document.getElementById('gate-start').addEventListener('click', () => {
             const key = (gateKeyEl.value || '').trim();
