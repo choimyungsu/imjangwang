@@ -165,6 +165,24 @@
         .line-row:hover { border-color: rgba(148, 163, 184, 0.55); }
         .line-row.is-active { border-color: rgba(251, 191, 36, 0.75); background: rgba(30, 41, 59, 0.9); }
 
+        /* 노선 표시/숨김 토글 (좌측 카드 · 하단 전체 목록) */
+        .vis-btn { color: #38bdf8; transition: color 0.15s ease, transform 0.15s ease; line-height: 1; }
+        .vis-btn.is-off { color: #94a3b8; }
+        .vis-btn:active { transform: scale(0.88); }
+
+        .vis-dot {
+            display: block; width: 8px; height: 8px; border-radius: 9999px;
+            transition: opacity 0.15s ease, box-shadow 0.15s ease;
+        }
+        .vis-btn.is-off .vis-dot { opacity: 0.28; box-shadow: inset 0 0 0 1.5px #64748b; }
+
+        /* 하단 "전체 노선" 목록 패널 */
+        #line-all-panel { overscroll-behavior: contain; }
+        .all-line-item { transition: background-color 0.15s ease, border-color 0.15s ease; }
+        .all-line-item:hover { background: rgba(241, 245, 249, 0.95); }
+        .all-line-item.is-active { border-color: rgba(245, 158, 11, 0.85); background: rgba(254, 243, 199, 0.7); }
+        .all-line-item.is-off .all-line-name { color: #94a3b8; }
+
         #btn-draw.is-drawing {
             background: #0891b2;
             color: #ffffff;
@@ -199,6 +217,7 @@
         html.iw-maponly #station-card,
         html.iw-maponly #admin-add-bar,
         html.iw-maponly #seg-adjust-bar,
+        html.iw-maponly #line-all-panel,
         html.iw-maponly #toast { display: none !important; }
 
         /* 지도만 보기 상태에서 다시 꺼내는 버튼 */
@@ -444,10 +463,38 @@
             <div id="line-filter" class="flex items-center gap-1 overflow-x-auto no-scrollbar mb-1 pb-1.5 border-b border-slate-200/70"></div>
             <div class="flex items-center justify-between gap-2 mb-1">
                 <div id="line-tabs" class="flex items-center gap-1 overflow-x-auto no-scrollbar"></div>
+                <button id="line-all-btn" type="button" title="전체 노선 목록 (표시/숨김·검색)"
+                        class="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-600 text-white text-[10px] font-black hover:bg-sky-500 active:scale-95 shadow-sm transition">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    <span id="line-all-btn-text">전체 노선</span>
+                </button>
                 <button id="undo-chip" title="마지막 역 추가/삭제를 되돌립니다" class="hidden shrink-0 max-w-[46vw] sm:max-w-none truncate px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-black hover:bg-rose-100 active:scale-95 transition">되돌리기</button>
                 <span id="active-line-status" class="hidden sm:inline text-[10px] text-slate-500 font-semibold shrink-0">-</span>
             </div>
             <div id="timeline-active" class="relative flex items-center overflow-x-auto no-scrollbar gap-1 py-0.5"></div>
+        </div>
+    </div>
+
+    <!-- 하단: 전체 노선 목록 패널 — 노선이 100건 이상이어도 표시/숨김·선택 가능 -->
+    <div id="line-all-panel" class="fixed bottom-[104px] md:bottom-[118px] left-2 right-2 md:left-1/2 md:right-auto md:-translate-x-1/2 z-[1300] hidden justify-center pointer-events-none">
+        <div class="pointer-events-auto glass-panel rounded-2xl w-full md:w-[580px] max-w-full shadow-2xl overflow-hidden" style="border:2px solid rgba(2,132,199,0.55);">
+            <div class="flex items-center gap-1.5 px-2.5 pt-2 pb-1.5 border-b border-slate-200/80">
+                <span class="text-[11px] font-black text-slate-800 shrink-0">전체 노선</span>
+                <span id="line-all-count" class="shrink-0 text-[9px] font-bold text-slate-500">-</span>
+                <div class="relative flex-1 min-w-0">
+                    <input id="line-all-search" type="search" autocomplete="off" spellcheck="false" placeholder="노선명·역명 검색"
+                           class="w-full pl-2 pr-6 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400">
+                    <button id="line-all-clear" type="button" title="검색 지우기"
+                            class="hidden absolute right-1 top-1/2 -translate-y-1/2 w-4 h-4 rounded bg-slate-200 text-slate-600 text-[9px] font-black">✕</button>
+                </div>
+                <button id="line-all-on" type="button" title="모든 노선을 지도에 표시"
+                        class="shrink-0 px-1.5 py-1 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-700 text-[10px] font-black hover:bg-emerald-100 transition">모두 표시</button>
+                <button id="line-all-off" type="button" title="모든 노선을 지도에서 숨김"
+                        class="shrink-0 px-1.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-slate-600 text-[10px] font-black hover:bg-slate-200 transition">모두 숨김</button>
+                <button id="line-all-close" type="button" title="닫기"
+                        class="shrink-0 w-6 h-6 rounded-lg bg-slate-100 border border-slate-300 text-slate-600 text-[11px] font-black hover:bg-slate-200 transition">✕</button>
+            </div>
+            <div id="line-all-list" class="max-h-[42vh] overflow-y-auto px-1.5 py-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1"></div>
         </div>
     </div>
 
@@ -2690,16 +2737,28 @@
             const shownSet = {};
             matched.forEach((g, i) => { if (i < limit) shownSet[g.key] = true; });
 
+            /* 좌측 카드만 검색·필터·페이징을 적용합니다.
+               하단 탭은 항상 전부 보이게 두어(가로 스크롤 · 전체 노선 패널) 노선을 잃지 않게 합니다. */
             LINES.forEach(l => {
                 const key = visKey(l);
                 const show = !!shownSet[key];
-
                 const card = dashboardsEl.querySelector('[data-line-row="' + l.id + '"]');
                 if (card) card.style.display = show ? '' : 'none';
-
-                const tab = lineTabsEl ? lineTabsEl.querySelector('[data-line-tab="' + l.id + '"]') : null;
-                if (tab) tab.style.display = show ? '' : 'none';
             });
+
+            /* 카드의 표시/숨김 아이콘 상태를 실제 값과 맞춥니다. */
+            LINES.forEach(l => {
+                const card = dashboardsEl.querySelector('[data-line-row="' + l.id + '"]');
+                if (!card) return;
+                const btn = card.querySelector('[data-vis-toggle]');
+                if (!btn) return;
+                const on = isLineVisible(visKey(l));
+                btn.classList.toggle('is-off', !on);
+                btn.title = on ? '지도에서 숨기기' : '지도에 표시하기';
+                btn.setAttribute('data-vis-state', on ? 'on' : 'off');
+            });
+
+            renderAllLinePanel();
 
             /* 개수 표시 */
             const countEl = document.getElementById('line-count');
@@ -2746,6 +2805,107 @@
             }
 
             renderStationHits();
+        }
+
+        /* ---------- 하단 "전체 노선" 목록 패널 ---------- */
+        let lineAllQuery = '';
+
+        function isLineAllOpen() {
+            const panel = document.getElementById('line-all-panel');
+            return !!panel && panel.style.display === 'flex';
+        }
+
+        function setLineAllOpen(on) {
+            const panel = document.getElementById('line-all-panel');
+            if (!panel) return;
+            if (on) {
+                panel.classList.remove('hidden');
+                panel.style.display = 'flex';
+                renderAllLinePanel();
+                const s = document.getElementById('line-all-search');
+                if (s) { try { s.focus(); } catch (e) { /* 무시 */ } }
+            } else {
+                panel.style.display = 'none';
+            }
+        }
+
+        function lineAllMatch(g) {
+            const q = lineAllQuery.trim().toLowerCase();
+            if (!q) return true;
+            return g.lines.some(l => lineHay(l).indexOf(q) >= 0);
+        }
+
+        /** 하단 전체 노선 목록을 그립니다 (노선이 100건 이상이어도 표시/숨김·선택 가능). */
+        function renderAllLinePanel() {
+            const listEl = document.getElementById('line-all-list');
+            if (!listEl) return;
+
+            const groups = lineGroups();
+            const matched = groups.filter(lineAllMatch);
+            const onCount = groups.filter(g => isLineVisible(g.key)).length;
+
+            /* 헤더 개수 */
+            const countEl = document.getElementById('line-all-count');
+            if (countEl) {
+                countEl.textContent = matched.length === groups.length
+                    ? ('표시 ' + onCount + ' / ' + groups.length + '개')
+                    : ('검색 ' + matched.length + ' / ' + groups.length + '개');
+            }
+
+            /* 하단 버튼 라벨 */
+            const btnText = document.getElementById('line-all-btn-text');
+            if (btnText) btnText.textContent = '전체 노선 ' + groups.length;
+
+            /* 검색 지우기 버튼 */
+            const clearBtn = document.getElementById('line-all-clear');
+            if (clearBtn) clearBtn.classList.toggle('hidden', !lineAllQuery);
+
+            if (!groups.length) {
+                listEl.innerHTML = '<div class="col-span-full text-[10px] text-slate-400 px-1 py-2 text-center">노선 정보를 불러오는 중…</div>';
+                return;
+            }
+            if (!matched.length) {
+                listEl.innerHTML = '<div class="col-span-full text-[10px] text-slate-400 px-1 py-2 text-center">검색 결과가 없습니다.</div>';
+                return;
+            }
+
+            /* 토글할 때마다 맨 위로 튀지 않도록 스크롤 위치를 보존합니다. */
+            const keepScroll = listEl.scrollTop;
+
+            listEl.innerHTML = matched.map(g => {
+                const on = isLineVisible(g.key);
+                const rep = g.lines[0];
+                const active = g.lines.some(l => l.id === activeLineId);
+                const stCount = (rep.stations || []).length;
+                const sub = g.lines.length > 1
+                    ? g.lines.map(l => l.shortLabel).join(' · ')
+                    : (rep.routeCode || (stCount + '역'));
+
+                return '<div class="all-line-item flex items-center gap-1 px-1 py-1 rounded-lg border border-slate-200 bg-white/70'
+                    + (active ? ' is-active' : '') + (on ? '' : ' is-off') + '" data-all-key="' + escapeAttr(g.key) + '">'
+                    +   '<button data-all-vis="' + escapeAttr(g.key) + '" title="' + (on ? '지도에서 숨기기' : '지도에 표시하기') + '"'
+                    +     ' class="vis-btn shrink-0 w-5 h-5 rounded-md grid place-items-center text-[11px]' + (on ? '' : ' is-off') + '">'
+                    +     (on ? '●' : '○')
+                    +   '</button>'
+                    +   '<span class="shrink-0 inline-flex items-center justify-center w-4 h-4 rounded-full text-white text-[8px] font-black" style="background:'
+                    +     (on ? (rep.color || '#0ea5e9') : '#cbd5e1') + ';">' + escapeHtml(rep.badge || '') + '</span>'
+                    +   '<button data-all-sel="' + escapeAttr(rep.id) + '" class="flex-1 min-w-0 text-left">'
+                    +     '<span class="all-line-name block text-[10px] font-black text-slate-800 truncate">' + escapeHtml(rep.label || rep.shortLabel || '') + '</span>'
+                    +     '<span class="block text-[9px] text-slate-500 truncate">' + escapeHtml(String(sub)) + '</span>'
+                    +   '</button>'
+                    + '</div>';
+            }).join('');
+
+            /* 다시 그린 뒤 스크롤 위치를 되돌립니다 (긴 목록에서 토글할 때 맨 위로 튀지 않게). */
+            scrollAllLineTo(keepScroll);
+        }
+
+        /** 전체 노선 목록의 스크롤 위치를 복원합니다. */
+        function scrollAllLineTo(top) {
+            const listEl = document.getElementById('line-all-list');
+            if (!listEl || !top) return;
+            listEl.scrollTop = top;
+            requestAnimationFrame(() => { if (listEl) listEl.scrollTop = top; });
         }
 
         (function initLineListEvents() {
@@ -2816,6 +2976,69 @@
                     const idx = Number(btn.getAttribute('data-hit-idx'));
                     if (!Number.isFinite(idx)) return;
                     focusStation(line, idx, true);
+                });
+            }
+
+            /* ---------- 하단 "전체 노선" 패널 ---------- */
+            const allBtn = document.getElementById('line-all-btn');
+            if (allBtn) allBtn.addEventListener('click', () => setLineAllOpen(!isLineAllOpen()));
+
+            const allClose = document.getElementById('line-all-close');
+            if (allClose) allClose.addEventListener('click', () => setLineAllOpen(false));
+
+            const allSearch = document.getElementById('line-all-search');
+            if (allSearch) {
+                allSearch.addEventListener('input', () => {
+                    lineAllQuery = allSearch.value || '';
+                    renderAllLinePanel();
+                });
+                allSearch.addEventListener('keydown', ev => {
+                    if (ev.key !== 'Escape') return;
+                    allSearch.value = '';
+                    lineAllQuery = '';
+                    renderAllLinePanel();
+                    ev.stopPropagation();
+                });
+            }
+
+            const allClear = document.getElementById('line-all-clear');
+            if (allClear) {
+                allClear.addEventListener('click', () => {
+                    if (allSearch) allSearch.value = '';
+                    lineAllQuery = '';
+                    renderAllLinePanel();
+                });
+            }
+
+            const allOn = document.getElementById('line-all-on');
+            if (allOn) allOn.addEventListener('click', () => setAllLinesVisible(true));
+
+            const allOff = document.getElementById('line-all-off');
+            if (allOff) allOff.addEventListener('click', () => setAllLinesVisible(false));
+
+            const allList = document.getElementById('line-all-list');
+            if (allList) {
+                allList.addEventListener('click', ev => {
+                    /* 표시/숨김 토글 */
+                    const visBtn = ev.target.closest('[data-all-vis]');
+                    if (visBtn) {
+                        ev.stopPropagation();
+                        const key = visBtn.getAttribute('data-all-vis');
+                        setLineVisible(key, !isLineVisible(key));
+                        return;
+                    }
+
+                    /* 노선 선택 → 그 노선으로 이동 */
+                    const selBtn = ev.target.closest('[data-all-sel]');
+                    if (selBtn) {
+                        const line = LINE_BY_ID[selBtn.getAttribute('data-all-sel')];
+                        if (!line) return;
+                        const key = visKey(line);
+                        if (!isLineVisible(key)) setLineVisible(key, true);
+                        selectLine(line.id);
+                        focusLine(line);
+                        setLineAllOpen(false);
+                    }
                 });
             }
         })();
@@ -3009,7 +3232,7 @@
             card.className = 'line-row cursor-pointer rounded-lg px-1.5 py-1 bg-slate-950/70 border border-slate-800';
             card.innerHTML = `
                 <div class="flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${line.color};"></span>
+                    <button data-vis-toggle="${line.id}" data-color="${line.color}" class="vis-btn shrink-0 w-4 h-4 rounded grid place-items-center hover:bg-white/10" title="지도에 표시하기"><span class="vis-dot" style="background:${line.color};"></span></button>
                     <span class="text-[10px] font-bold text-white truncate flex-1">${line.shortLabel}</span>
                     <span id="dash-speed-${line.id}" class="text-[9px] font-mono text-amber-300 shrink-0">0</span>
                     <button data-dir-line="${line.id}" class="dir-badge shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-800 text-slate-300 hover:bg-slate-700" title="${line.dirLabels[1]}">하행</button>
@@ -3024,9 +3247,20 @@
             `;
             card.addEventListener('click', ev => {
                 if (ev.target.closest('[data-dir-line]')) return;
+                if (ev.target.closest('[data-vis-toggle]')) return;
                 selectLine(line.id);
                 focusLine(line);
             });
+
+            /* 표시/숨김 토글 — 좌측 목록에서 바로 노선을 켜고 끕니다. */
+            const visBtn = card.querySelector('[data-vis-toggle]');
+            if (visBtn) {
+                visBtn.addEventListener('click', ev => {
+                    ev.stopPropagation();
+                    const key = visKey(line);
+                    setLineVisible(key, !isLineVisible(key));
+                });
+            }
 
             const dirBtn = card.querySelector('[data-dir-line]');
             if (dirBtn) {
@@ -4547,6 +4781,7 @@
         document.addEventListener('keydown', ev => {
             if (ev.key !== 'Escape') return;
             if (!keyGateEl.classList.contains('hidden')) return;
+            if (isLineAllOpen()) { ev.preventDefault(); setLineAllOpen(false); return; }
             if (segAdjust) { ev.preventDefault(); cancelSegAdjustMode(false); return; }
             if (pendingAppend) { ev.preventDefault(); cancelAppendMode(false); return; }
             if (adminAddMode) { ev.preventDefault(); cancelAdminAddMode(false); return; }
