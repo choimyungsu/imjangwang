@@ -131,6 +131,20 @@
         }
         .curve-handle:hover .curve-handle-dot { transform: scale(1.25); background: #fef3c7; }
 
+        /* 선로 조정(구간 다듬기) 핸들 — 곡선 핸들보다 크고 색을 달리해 구분합니다. */
+        .seg-handle { cursor: grab; touch-action: none; }
+        .seg-handle:active { cursor: grabbing; }
+        .seg-handle-dot {
+            width: 20px; height: 20px; border-radius: 50%;
+            background: #ecfdf5; border: 3px solid #059669;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.4);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 9px; font-weight: 900; color: #065f46;
+            transition: transform 0.15s ease;
+        }
+        .seg-handle:hover .seg-handle-dot { transform: scale(1.18); background: #a7f3d0; }
+        .seg-handle-dot.dragging { background: #34d399; transform: scale(1.25); }
+
         /* 그리기 미리보기 */
         .draft-label { background: transparent; border: none; }
         .draft-node { pointer-events: none; }
@@ -173,7 +187,8 @@
         html.iw-guest #draw-panel,
         html.iw-guest #coord-editor,
         html.iw-guest #undo-chip,
-        html.iw-guest #admin-add-bar { display: none !important; }
+        html.iw-guest #admin-add-bar,
+        html.iw-guest #seg-adjust-bar { display: none !important; }
 
         /* 모바일 "지도만 보기" — 패널을 숨겨 실제 지도 영역을 넓힙니다. */
         html.iw-maponly #top-dock,
@@ -183,6 +198,7 @@
         html.iw-maponly #append-panel,
         html.iw-maponly #station-card,
         html.iw-maponly #admin-add-bar,
+        html.iw-maponly #seg-adjust-bar,
         html.iw-maponly #toast { display: none !important; }
 
         /* 지도만 보기 상태에서 다시 꺼내는 버튼 */
@@ -461,6 +477,17 @@
             <span class="text-[11px] font-black text-cyan-300">역 추가 중</span>
             <span id="admin-add-bar-hint" class="text-[10px] text-slate-300 max-w-[52vw] truncate">지도를 클릭하면 새 역이 생깁니다</span>
             <button id="admin-add-bar-cancel" class="shrink-0 px-2 py-1 rounded-lg bg-white/15 hover:bg-white/30 text-[10px] font-black transition">취소</button>
+        </div>
+    </div>
+
+    <!-- 선로 조정 모드 안내 (관리자 전용) — 구간 선로를 도로에 맞추거나 건물을 피해갑니다 -->
+    <div id="seg-adjust-bar" class="hidden fixed left-1/2 -translate-x-1/2 top-[70px] z-[1470] pointer-events-none">
+        <div class="pointer-events-auto flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-900/95 text-white shadow-2xl border border-amber-400/80">
+            <span class="text-[11px] font-black text-amber-300 shrink-0">선로 조정</span>
+            <span id="seg-adjust-bar-hint" class="text-[10px] text-slate-300 max-w-[46vw] truncate">지도를 클릭해 중간점 추가 · 점을 끌어 도로에 맞추기</span>
+            <button id="seg-adjust-save" class="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-white text-[10px] font-black transition">저장</button>
+            <button id="seg-adjust-reset" title="이 구간을 직선으로 되돌립니다" class="shrink-0 px-2 py-1 rounded-lg bg-white/15 hover:bg-white/30 text-[10px] font-black transition">직선으로</button>
+            <button id="seg-adjust-cancel" class="shrink-0 px-2 py-1 rounded-lg bg-white/15 hover:bg-white/30 text-[10px] font-black transition">취소</button>
         </div>
     </div>
 
@@ -859,6 +886,8 @@
                 /* 분기 노선: 같은 groupId 를 가진 계통들은 한 노선으로 묶여 표시/숨김됩니다. */
                 groupId: cfg.groupId || null,
                 routeCode: cfg.routeCode || null,
+                /* 계통 노선이 노선 전체 역 목록에서 갖는 순번 (선로 조정 인덱스 환산용). */
+                origIdx: Array.isArray(cfg.origIdx) ? cfg.origIdx.slice() : null,
                 label: cfg.label,
                 shortLabel: cfg.shortLabel,
                 badge: cfg.badge,
@@ -1707,6 +1736,10 @@
                     </div>
                     <button data-admin-add="1" title="이 역 다음 위치에 새 역을 만듭니다"
                             class="mt-1.5 w-full px-2 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white text-[10px] font-black shadow transition">이 역 뒤에 역 추가</button>
+                    ${idx < line.stations.length - 1 ? `
+                    <button data-admin-seg="1" title="이 역에서 다음 역까지의 선로를 도로에 맞추거나 건물을 피해갑니다"
+                            class="mt-1 w-full px-2 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[10px] font-black shadow transition">선로 조정 (도로·건물 피하기)</button>` : `
+                    <p class="mt-1 text-[9px] text-slate-400 leading-tight px-0.5">마지막 역이라 다음 구간이 없습니다</p>`}
                     <div class="flex gap-1 mt-1.5">
                         <button data-admin-branch="tail" title="이 역부터 끝까지를 새 계통으로 분리합니다"
                                 class="flex-1 px-1.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 active:scale-95 border border-slate-300 text-slate-700 text-[9.5px] font-black transition">↓ 뒤로 분기</button>
@@ -1817,6 +1850,15 @@
                 });
             }
 
+            // 선로 조정 (이 역 → 다음 역 구간)
+            const segBtn = stationCardBodyEl.querySelector('[data-admin-seg="1"]');
+            if (segBtn) {
+                segBtn.addEventListener('click', ev => {
+                    ev.preventDefault();
+                    startSegmentAdjust(line, idx);
+                });
+            }
+
             // 서버에서 역 삭제
             const delBtn = stationCardBodyEl.querySelector('[data-admin-delete="1"]');
             if (delBtn) {
@@ -1894,6 +1936,280 @@
                 adminReload(res.code + ' ' + res.name + ' 역을 추가했습니다');
             });
         }
+
+        /* ============================================================
+         * 관리자 선로 조정 모드 (구간 다듬기)
+         *   - 한 구간(A역 → B역)의 중간 조정점만 바꿉니다.
+         *   - 역 위치·계통(분기) 정의는 건드리지 않습니다.
+         *   - 저장은 /admin/metro/map/segment/points (관리자 세션 + CSRF 필요)
+         *   - 진입은 역 카드의 [선로 조정] 버튼으로만 가능합니다(아이콘 없음).
+         * ============================================================ */
+        let segAdjust = null;   // { line, segIdx, points:[{lat,lng}], handles:[], origCurve:[] }
+
+        function segAdjustBarEl() { return document.getElementById('seg-adjust-bar'); }
+
+        function setSegAdjustHint(msg, type) {
+            const el = document.getElementById('seg-adjust-bar-hint');
+            if (!el) return;
+            el.textContent = msg;
+            el.className = 'text-[10px] max-w-[46vw] truncate '
+                + (type === 'warn' ? 'text-rose-300' : (type === 'ok' ? 'text-emerald-300' : 'text-slate-300'));
+        }
+
+        function showSegAdjustBar(show) {
+            const el = segAdjustBarEl();
+            if (el) el.classList.toggle('hidden', !show);
+        }
+
+        function clearSegAdjustHandles() {
+            if (!segAdjust) return;
+            segAdjust.handles.forEach(h => { try { h.setMap(null); } catch (e) { /* 무시 */ } });
+            segAdjust.handles = [];
+        }
+
+        function refreshSegAdjustHandles() {
+            const s = segAdjust;
+            if (!s) return;
+            s.handles.forEach((ov, i) => {
+                if (!s.points[i]) return;
+                ov.setPosition(toLatLng(s.points[i].lat, s.points[i].lng));
+            });
+        }
+
+        /** 조정점 배열을 현재 선로(curves)에 반영하고 미리보기를 다시 그립니다. */
+        function previewSegAdjust() {
+            const s = segAdjust;
+            if (!s) return;
+            const line = s.line;
+            line.curves[s.segIdx] = s.points.map(p => toSegmentCurve(line, s.segIdx, p.lat, p.lng));
+            line.waypoints = buildWaypoints(line);
+            rebuildTrackGeometry(line, currentSegmentProgress(line), true);
+            refreshSegAdjustHandles();
+        }
+
+        function buildSegAdjustHandles() {
+            const s = segAdjust;
+            if (!s) return;
+            clearSegAdjustHandles();
+
+            s.points.forEach((p, i) => {
+                const el = document.createElement('div');
+                el.className = 'seg-handle';
+                el.innerHTML = '<div class="seg-handle-dot">' + (i + 1) + '</div>';
+
+                const overlay = makeOverlay(p.lat, p.lng, el, {
+                    xAnchor: 0.5, yAnchor: 0.5, zIndex: 1450
+                });
+
+                let dragging = false;
+
+                el.addEventListener('pointerdown', ev => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    dragging = true;
+                    const dot = el.querySelector('.seg-handle-dot');
+                    if (dot) dot.classList.add('dragging');
+                    try { el.setPointerCapture(ev.pointerId); } catch (e) { /* 무시 */ }
+                    map.setDraggable(false);
+                });
+
+                el.addEventListener('pointermove', ev => {
+                    if (!dragging) return;
+                    ev.preventDefault();
+                    const ll = pixelToLatLng(ev.clientX, ev.clientY);
+                    s.points[i].lat = ll.getLat();
+                    s.points[i].lng = ll.getLng();
+                    previewSegAdjust();
+                });
+
+                const endDrag = () => {
+                    if (!dragging) return;
+                    dragging = false;
+                    const dot = el.querySelector('.seg-handle-dot');
+                    if (dot) dot.classList.remove('dragging');
+                    map.setDraggable(true);
+                    previewSegAdjust();
+                    setSegAdjustHint('점 ' + (i + 1) + ' 이동 · 저장을 누르면 DB에 반영됩니다', 'ok');
+                };
+                el.addEventListener('pointerup', endDrag);
+                el.addEventListener('pointercancel', endDrag);
+
+                /* 핸들 클릭이 지도 클릭(점 추가)으로 새지 않게 막습니다. */
+                el.addEventListener('click', ev => { ev.stopPropagation(); });
+
+                /* 더블클릭 = 이 조정점 삭제 */
+                el.addEventListener('dblclick', ev => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    s.points.splice(i, 1);
+                    buildSegAdjustHandles();
+                    previewSegAdjust();
+                    setSegAdjustHint('점을 삭제했습니다 (' + s.points.length + '개)', 'info');
+                });
+
+                overlay.setMap(map);
+                s.handles.push(overlay);
+            });
+        }
+
+        /** 클릭 지점을 구간 진행률(t) 순서에 맞춰 끼워 넣습니다. */
+        function insertSegAdjustPoint(lat, lng) {
+            const s = segAdjust;
+            if (!s) return;
+            const t = toSegmentCurve(s.line, s.segIdx, lat, lng).t;
+            let i = 0;
+            while (i < s.points.length
+                   && toSegmentCurve(s.line, s.segIdx, s.points[i].lat, s.points[i].lng).t < t) {
+                i += 1;
+            }
+            s.points.splice(i, 0, { lat: lat, lng: lng });
+            buildSegAdjustHandles();
+            previewSegAdjust();
+            setSegAdjustHint('중간점 ' + s.points.length + '개 · 도로를 따라 점을 끌어 보세요', 'ok');
+        }
+
+        /** 진행률(t) 순서로 정렬한 조정점 목록 (저장용). */
+        function sortedSegAdjustPoints() {
+            const s = segAdjust;
+            if (!s) return [];
+            const arr = s.points.map(p => ({
+                p: p,
+                t: toSegmentCurve(s.line, s.segIdx, p.lat, p.lng).t
+            }));
+            arr.sort((a, b) => a.t - b.t);
+            return arr.map(x => x.p);
+        }
+
+        /**
+         * 화면 구간 번호(계통 기준) → DB segment_index(노선 전체 역 기준) 로 환산합니다.
+         *
+         * <p>분기 계통은 노선 전체 역 목록의 일부만 이어붙인 것이므로, 두 기준이
+         * 다릅니다. DB 의 {@code iw_metro_path_point.segment_index} 는 노선 전체
+         * 역 목록에서 구간 <b>시작 역의 순번</b>입니다.</p>
+         *
+         * @return DB 구간 번호. 두 역이 노선 전체 목록에서 연속하지 않으면 -1.
+         */
+        function dbSegmentIndexOf(line, segIdx) {
+            if (!line) return -1;
+            if (!Array.isArray(line.origIdx)) return segIdx;   // 일반 노선: 그대로
+            const a = line.origIdx[segIdx];
+            const b = line.origIdx[segIdx + 1];
+            if (!Number.isFinite(a) || !Number.isFinite(b)) return -1;
+            /* 원본 목록에서 연속한 두 역만 하나의 DB 구간으로 저장할 수 있습니다. */
+            return (b === a + 1) ? a : -1;
+        }
+
+        /**
+         * 역 카드에서 [선로 조정] 을 누르면 호출됩니다.
+         * @param {object} line 노선
+         * @param {number} idx  시작 역의 순서 (idx → idx+1 구간)
+         */
+        function startSegmentAdjust(line, idx) {
+            if (!IS_ADMIN) { showToast('선로 조정은 관리자만 할 수 있습니다'); return; }
+            if (!line || !line.dbId) { showToast('DB에 등록된 노선만 선로를 조정할 수 있습니다'); return; }
+            if (!line.stations || line.stations.length < 2) { showToast('역이 2개 이상인 노선만 조정할 수 있습니다'); return; }
+
+            const segIdx = clamp(idx, 0, line.stations.length - 2);
+            const dbSegIdx = dbSegmentIndexOf(line, segIdx);
+
+            if (editing) exitEditMode();
+            if (drawMode) exitDrawMode(true);
+            if (adminAddMode) cancelAdminAddMode(true);
+            if (pendingAppend) cancelAppendMode(true);
+            closeStationCard();
+
+            if (dbSegIdx < 0) {
+                showToast('이 구간은 노선 전체에서 연속하지 않아 선로를 저장할 수 없습니다');
+                return;
+            }
+
+            const points = [];
+            (line.curves[segIdx] || []).forEach((cp, k) => {
+                const p = getCurvePointLatLng(line, segIdx, k);
+                if (p) points.push({ lat: p.lat, lng: p.lng });
+            });
+
+            segAdjust = {
+                line: line,
+                segIdx: segIdx,
+                dbSegIdx: dbSegIdx,
+                points: points,
+                handles: [],
+                origCurve: (line.curves[segIdx] || []).map(cp => ({ t: cp.t, perp: cp.perp }))
+            };
+
+            showSegAdjustBar(true);
+            const a = line.stations[segIdx];
+            const b = line.stations[segIdx + 1];
+            setSegAdjustHint((a.code + ' ' + a.name + ' → ' + b.code + ' ' + b.name)
+                + ' · 지도를 클릭해 점 추가', 'info');
+            buildSegAdjustHandles();
+            showToast('지도를 클릭하면 중간점이 생깁니다 · 점을 끌어 도로에 맞추세요');
+        }
+
+        function cancelSegAdjustMode(silent) {
+            const s = segAdjust;
+            if (!s) return;
+            clearSegAdjustHandles();
+            /* 미리보기로 바꾼 선로를 원래대로 되돌립니다 (저장하지 않았으므로). */
+            s.line.curves[s.segIdx] = s.origCurve.map(cp => ({ t: cp.t, perp: cp.perp }));
+            s.line.waypoints = buildWaypoints(s.line);
+            rebuildTrackGeometry(s.line, currentSegmentProgress(s.line), false);
+            segAdjust = null;
+            showSegAdjustBar(false);
+            if (!silent) showToast('선로 조정을 취소했습니다');
+        }
+
+        function saveSegAdjust() {
+            const s = segAdjust;
+            if (!s) return;
+            if (!s.line.dbId) { showToast('DB 노선만 저장할 수 있습니다'); return; }
+
+            const label = s.line.shortLabel + ' ' + s.line.stations[s.segIdx].code
+                + '–' + s.line.stations[s.segIdx + 1].code;
+            const pts = sortedSegAdjustPoints();
+            const payload = pts.map(p =>
+                Number(p.lat).toFixed(6) + ',' + Number(p.lng).toFixed(6)).join(';');
+
+            const btn = document.getElementById('seg-adjust-save');
+            if (btn) btn.disabled = true;
+            setSegAdjustHint('서버(DB)에 저장하는 중입니다…', 'info');
+
+            adminApi('/segment/points', {
+                lineId: s.line.dbId,
+                segmentIndex: s.dbSegIdx,
+                points: payload
+            }).then(res => {
+                if (btn) btn.disabled = false;
+                if (!res || !res.ok) {
+                    setSegAdjustHint((res && res.error) || '저장에 실패했습니다', 'warn');
+                    showToast((res && res.error) || '선로 조정 저장 실패');
+                    return;
+                }
+                cancelSegAdjustMode(true);
+                adminReload(label + ' 구간 선로를 저장했습니다 (' + res.count + '개 조정점)');
+            });
+        }
+
+        function resetSegAdjustStraight() {
+            const s = segAdjust;
+            if (!s) return;
+            if (!window.confirm('이 구간 선로를 직선으로 되돌릴까요?\n저장된 조정점이 모두 지워집니다.')) return;
+
+            s.points = [];
+            buildSegAdjustHandles();
+            previewSegAdjust();
+            setSegAdjustHint('직선으로 되돌렸습니다 · [저장]을 누르면 DB에 반영됩니다', 'ok');
+        }
+
+        (function initSegAdjustBar() {
+            const save = document.getElementById('seg-adjust-save');
+            const reset = document.getElementById('seg-adjust-reset');
+            const cancel = document.getElementById('seg-adjust-cancel');
+            if (save) save.addEventListener('click', ev => { ev.preventDefault(); saveSegAdjust(); });
+            if (reset) reset.addEventListener('click', ev => { ev.preventDefault(); resetSegAdjustStraight(); });
+            if (cancel) cancel.addEventListener('click', ev => { ev.preventDefault(); cancelSegAdjustMode(false); });
+        })();
 
         /* ============================================================
          * 12. 편집 엔진
@@ -2254,6 +2570,8 @@
                 out.push({
                     id: cfg.id + '--' + (route.code || out.length),
                     groupId: cfg.id,
+                    /* 관리자 편집(역 이동·선로 조정)은 DB 노선 ID 가 있어야 저장됩니다. */
+                    dbId: cfg.dbId,
                     routeCode: route.name || route.code || '',
                     label: (cfg.label || cfg.shortLabel) + ' · ' + routeName,
                     shortLabel: routes.length > 1 ? ((cfg.shortLabel || cfg.label) + ' ' + (route.badge || routeName)) : (cfg.shortLabel || cfg.label),
@@ -2267,6 +2585,9 @@
                     labelOffsets,
                     stations,
                     mids: Array.isArray(route.mids) ? route.mids : [],
+                    /* 계통 역이 노선 전체 목록에서 갖는 원래 순번 —
+                       선로 조정(segment_index)은 노선 전체 기준이므로 이 값으로 환산합니다. */
+                    origIdx: idxs.slice(),
                     isRoute: true
                 });
             });
@@ -3641,6 +3962,8 @@
                 const lat = ll.getLat();
                 const lng = ll.getLng();
 
+                /* 선로 조정 중에는 클릭 지점에 중간점이 생깁니다 (관리자 전용). */
+                if (segAdjust) { insertSegAdjustPoint(lat, lng); return; }
                 if (pendingAppend) { commitAppend(lat, lng); return; }
                 if (adminAddMode) { commitAdminAdd(lat, lng); return; }
                 if (!drawMode) { closeStationCard(); return; }
@@ -3651,6 +3974,8 @@
 
             // 더블클릭 = 편집 중인 역 이동
             kakao.maps.event.addListener(map, 'dblclick', mouseEvent => {
+                /* 선로 조정 중에는 지도 더블클릭으로 점을 추가하지 않습니다. */
+                if (segAdjust) return;
                 if (!editing) return;
                 const ll = mouseEvent.latLng;
                 applyStationCoords(editing.line, editing.idx, ll.getLat(), ll.getLng(), true, false);
@@ -3936,6 +4261,7 @@
         document.addEventListener('keydown', ev => {
             if (ev.key !== 'Escape') return;
             if (!keyGateEl.classList.contains('hidden')) return;
+            if (segAdjust) { ev.preventDefault(); cancelSegAdjustMode(false); return; }
             if (pendingAppend) { ev.preventDefault(); cancelAppendMode(false); return; }
             if (adminAddMode) { ev.preventDefault(); cancelAdminAddMode(false); return; }
             if (editing) { ev.preventDefault(); exitEditMode(); return; }

@@ -649,6 +649,62 @@ public class MetroService {
         dao.moveStation(stationId, round6(lat), round6(lng));
     }
 
+    /**
+     * 한 구간(A역→B역)의 선로 조정점을 교체합니다.
+     *
+     * <p>지도에서 선로를 <b>도로에 맞추거나 아파트 단지를 피해가도록</b> 중간점을
+     * 옮길 때 씁니다. 노선 전체를 다시 쓰지 않으므로 역 ID·계통(분기) 정의가
+     * 그대로 유지됩니다.</p>
+     *
+     * @param lineId   노선 ID
+     * @param segmentIndex 구간 시작 역의 순서 (0부터)
+     * @param points   조정점 목록. 비었으면 직선으로 되돌립니다.
+     * @return 저장된 조정점 개수
+     */
+    public int saveSegmentPoints(long lineId, int segmentIndex, List<double[]> points) {
+        if (lineId <= 0L) {
+            throw new IllegalArgumentException("노선을 지정하세요.");
+        }
+
+        MetroLine line = dao.findById(lineId);
+        if (line == null) {
+            throw new IllegalArgumentException("노선을 찾을 수 없습니다.");
+        }
+
+        List<MetroStation> sts = line.getStations();
+        if (sts == null || sts.size() < 2) {
+            throw new IllegalArgumentException("역이 2개 이상인 노선만 선로를 조정할 수 있습니다.");
+        }
+        if (segmentIndex < 0 || segmentIndex >= sts.size() - 1) {
+            throw new IllegalArgumentException("구간 번호가 올바르지 않습니다. (0 ~ "
+                    + (sts.size() - 2) + ")");
+        }
+
+        if (points != null && points.size() > 60) {
+            throw new IllegalArgumentException("한 구간의 조정점은 60개까지 저장할 수 있습니다.");
+        }
+
+        List<MetroPathPoint> list = new ArrayList<MetroPathPoint>();
+        if (points != null) {
+            for (double[] xy : points) {
+                if (xy == null || xy.length < 2) {
+                    continue;
+                }
+                checkLatLng(xy[0], xy[1]);
+                MetroPathPoint p = new MetroPathPoint();
+                p.setLineId(lineId);
+                p.setSegmentIndex(segmentIndex);
+                p.setPointIndex(list.size());
+                p.setLat(round6(xy[0]));
+                p.setLng(round6(xy[1]));
+                list.add(p);
+            }
+        }
+
+        dao.replaceSegmentPathPoints(lineId, segmentIndex, list);
+        return list.size();
+    }
+
     /** 역 이름 변경. */
     public MetroStation renameStation(long stationId, String name) {
         String v = trim(name);

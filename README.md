@@ -231,6 +231,7 @@ b|김포~수서|G02,G03,G04,G05,G06,G08|B
 | POST | `/admin/metro/map/station/create` | `{lineId, afterStationId, lat, lng, name}` |
 | POST | `/admin/metro/map/station/delete` | `{stationId}` |
 | POST | `/admin/metro/map/station/routes` | `{stationId, routeIds:"1,2"}` |
+| POST | `/admin/metro/map/segment/points` | **선로 조정** `{lineId, segmentIndex, points:"위도,경도;…"}` (빈 값이면 직선 복원) |
 | POST | `/admin/metro/map/branch` | `{lineId, stationId, side:"tail"\|"head"}` |
 | POST | `/admin/metro/map/kakao` | `{key}` 또는 `{mode:"clear"}` |
 

@@ -225,6 +225,24 @@ public class AdminMetroMapServlet extends AdminBaseServlet {
                 return;
             }
 
+            if ("/segment/points".equals(path)) {
+                long lineId = longOf(body, "lineId");
+                int segIdx = (int) longOf(body, "segmentIndex");
+                List<double[]> pts = parsePoints(strOf(body, "points"));
+
+                int saved = metroService.saveSegmentPoints(lineId, segIdx, pts);
+
+                MetroLine target = metroService.findById(lineId);
+                logDao.write(adminId(req), "UPDATE", "METRO", Long.valueOf(lineId),
+                        "선로 구간 조정: " + (target == null ? ("#" + lineId) : target.getLineName())
+                                + " " + (segIdx + 1) + "번째 구간 → 조정점 " + saved + "개",
+                        WebUtil.clientIp(req));
+
+                writeJson(resp, 200, "{\"ok\":true,\"lineId\":" + lineId
+                        + ",\"segmentIndex\":" + segIdx + ",\"count\":" + saved + "}");
+                return;
+            }
+
             if ("/branch".equals(path)) {
                 long lineId = longOf(body, "lineId");
                 long sid = longOf(body, "stationId");
@@ -478,6 +496,38 @@ public class AdminMetroMapServlet extends AdminBaseServlet {
     // ------------------------------------------------------------------
     //  헬퍼
     // ------------------------------------------------------------------
+    /**
+     * 선로 조정점 목록을 파싱합니다.
+     *
+     * <p>형식: {@code 위도,경도;위도,경도} (빈 문자열이면 직선으로 되돌립니다)</p>
+     */
+    private static List<double[]> parsePoints(String raw) {
+        List<double[]> out = new ArrayList<double[]>();
+        if (raw == null || raw.trim().isEmpty()) {
+            return out;
+        }
+        for (String item : raw.split(";")) {
+            String t = item.trim();
+            if (t.isEmpty()) {
+                continue;
+            }
+            String[] f = t.split(",");
+            if (f.length < 2) {
+                throw new IllegalArgumentException("조정점 형식이 올바르지 않습니다: " + t);
+            }
+            double lat;
+            double lng;
+            try {
+                lat = Double.parseDouble(f[0].trim());
+                lng = Double.parseDouble(f[1].trim());
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("조정점 좌표가 숫자가 아닙니다: " + t);
+            }
+            out.add(new double[]{lat, lng});
+        }
+        return out;
+    }
+
     /**
      * 지도에서 그린 역 목록을 파싱합니다.
      *

@@ -247,12 +247,10 @@ public class MetroDao {
         String pathSql = "SELECT point_id, line_id, segment_index, point_index, lat, lng "
                 + "FROM iw_metro_path_point WHERE line_id IN (" + ids + ") "
                 + "ORDER BY line_id ASC, segment_index ASC, point_index ASC, point_id ASC";
-        Map<String, MetroPathPoint> tmp = new LinkedHashMap<String, MetroPathPoint>();
-        for (MetroPathPoint p : Db.query(pathSql, PATH_MAPPER)) {
-            tmp.put(p.getLineId() + ":" + p.getSegmentIndex(), p);
-        }
+        /* 주의: 한 구간에는 조정점이 여러 개일 수 있으므로 반드시 모두 모아야 합니다.
+           (예전에는 line:segment 를 key 로 put 해서 마지막 점 1개만 남는 버그가 있었습니다.) */
         Map<String, List<MetroPathPoint>> grouped = new LinkedHashMap<String, List<MetroPathPoint>>();
-        for (MetroPathPoint p : tmp.values()) {
+        for (MetroPathPoint p : Db.query(pathSql, PATH_MAPPER)) {
             String k = p.getLineId() + ":" + p.getSegmentIndex();
             List<MetroPathPoint> list = grouped.get(k);
             if (list == null) {
@@ -573,6 +571,38 @@ public class MetroDao {
     /** 역 위치 설명 변경. */
     public void updateStationArea(long stationId, String area) {
         Db.update("UPDATE iw_metro_station SET area_desc = ? WHERE station_id = ?", area, stationId);
+    }
+
+    /**
+     * 한 구간(A역→B역)의 선로 조정점(제어점)만 교체합니다.
+     *
+     * <p>노선 전체를 다시 쓰지 않으므로 역 ID·계통(분기) 정의가 그대로 유지됩니다.
+     * 지도에서 선로를 도로에 맞추거나 건물을 피해갈 때 씁니다.</p>
+     *
+     * @param lineId       노선 ID
+     * @param segmentIndex 구간 시작 역의 순서(0부터)
+     * @param points       조정점 목록 (비었거나 null 이면 직선으로 되돌립니다)
+     */
+    public void replaceSegmentPathPoints(final long lineId, final int segmentIndex,
+                                         final List<MetroPathPoint> points) {
+        Db.inTransaction(new Db.TxWork() {
+            @Override
+            public void run(Connection con) throws SQLException {
+                exec(con, "DELETE FROM iw_metro_path_point WHERE line_id = ? AND segment_index = ?",
+                        lineId, segmentIndex);
+
+                if (points == null || points.isEmpty()) {
+                    return;
+                }
+
+                for (int k = 0; k < points.size(); k++) {
+                    MetroPathPoint p = points.get(k);
+                    exec(con, "INSERT INTO iw_metro_path_point "
+                                    + "(line_id, segment_index, point_index, lat, lng) VALUES (?,?,?,?,?)",
+                            lineId, segmentIndex, k, p.getLat(), p.getLng());
+                }
+            }
+        });
     }
 
     /**
