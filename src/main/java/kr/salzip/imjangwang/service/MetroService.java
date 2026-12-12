@@ -4,6 +4,7 @@ import kr.salzip.imjangwang.dao.MetroDao;
 import kr.salzip.imjangwang.model.MetroFuturePoint;
 import kr.salzip.imjangwang.model.MetroLine;
 import kr.salzip.imjangwang.model.MetroPathPoint;
+import kr.salzip.imjangwang.model.MetroRoute;
 import kr.salzip.imjangwang.model.MetroStation;
 import kr.salzip.imjangwang.model.MetroTransfer;
 
@@ -159,9 +160,71 @@ public class MetroService {
             }
             sb.append(quote(off));
         }
-        sb.append(']');
+        sb.append(']').append(',');
+
+        // 운행 계통(분기) — 없으면 null. Y자 노선 지원.
+        appendRoutes(sb, line);
 
         sb.append('}');
+    }
+
+    /**
+     * 운행 계통(분기)을 JSON 으로 씁니다.
+     *
+     * <p>역은 노선 전체 목록({@code stations})의 <b>인덱스</b>로 가리킵니다.
+     * 그래야 화면이 역 마커를 한 번만 만들고 여러 계통이 공유할 수 있습니다.
+     * 구간 곡선(mids)은 계통의 연속된 두 역이 원본 목록에서도 연속일 때만
+     * 넘겨주고, 아니면 빈 배열을 주어 화면이 역 좌표만으로 곡선을 만듭니다.</p>
+     */
+    private void appendRoutes(StringBuilder sb, MetroLine line) {
+        List<MetroRoute> routes = line.getRoutes();
+        if (routes == null || routes.isEmpty()) {
+            sb.append("\"routes\":null");
+            return;
+        }
+
+        List<MetroStation> all = line.getStations();
+        sb.append("\"routes\":[");
+        for (int i = 0; i < routes.size(); i++) {
+            MetroRoute r = routes.get(i);
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append('{');
+            field(sb, "code", r.getRouteCode()).append(',');
+            field(sb, "name", r.getNameOrCode()).append(',');
+            field(sb, "badge", r.getBadge() == null ? "" : r.getBadge()).append(',');
+            sb.append("\"primary\":").append(r.isPrimary()).append(',');
+
+            List<MetroStation> rs = r.getStations();
+
+            sb.append("\"stations\":[");
+            for (int j = 0; j < rs.size(); j++) {
+                if (j > 0) {
+                    sb.append(',');
+                }
+                sb.append(all.indexOf(rs.get(j)));
+            }
+            sb.append("],\"mids\":[");
+
+            for (int seg = 0; seg < rs.size() - 1; seg++) {
+                if (seg > 0) {
+                    sb.append(',');
+                }
+                MetroStation a = rs.get(seg);
+                MetroStation b = rs.get(seg + 1);
+                int ia = all.indexOf(a);
+                int ib = all.indexOf(b);
+                if (ia >= 0 && ib == ia + 1) {
+                    appendSegmentMids(sb, a, b);
+                } else {
+                    // 원본 목록에서 연속하지 않는 구간 → 화면이 역 좌표로 곡선 생성
+                    sb.append("[]");
+                }
+            }
+            sb.append("]}");
+        }
+        sb.append(']');
     }
 
     private void appendStation(StringBuilder sb, MetroLine line, MetroStation st, int idx) {
@@ -271,6 +334,19 @@ public class MetroService {
      * @return 저장된 노선 ID
      */
     public long save(MetroLine line, List<MetroStation> stations, List<MetroFuturePoint> futures) {
+        return save(line, stations, futures, null);
+    }
+
+    /**
+     * 저장 (신규/수정) — 운행 계통(분기) 포함.
+     *
+     * <p>{@code routes} 가 <b>null</b> 이면 계통 테이블은 건드리지 않습니다.
+     * 빈 목록이면 모든 계통을 지워 단일 직선 노선으로 되돌립니다.</p>
+     *
+     * @return 저장된 노선 ID
+     */
+    public long save(MetroLine line, List<MetroStation> stations,
+                     List<MetroFuturePoint> futures, List<MetroRoute> routes) {
         normalize(line);
 
         long lineId;
@@ -287,6 +363,10 @@ public class MetroService {
         }
         if (futures != null) {
             dao.replaceFuturePoints(lineId, futures);
+        }
+        if (routes != null) {
+            // 역 ID 가 확정된 뒤에 계통을 저장해야 합니다.
+            dao.replaceRoutes(lineId, routes);
         }
         return lineId;
     }

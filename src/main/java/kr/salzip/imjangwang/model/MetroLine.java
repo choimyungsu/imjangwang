@@ -40,6 +40,8 @@ public class MetroLine implements Serializable {
 
     // ---- 조립용 (DAO 가 채웁니다) ----
     private List<MetroStation> stations = new ArrayList<MetroStation>();
+    /** 운행 계통 (분기). 비어 있으면 단일 직선 노선입니다. */
+    private List<MetroRoute> routes = new ArrayList<MetroRoute>();
 
     public long getLineId() {
         return lineId;
@@ -184,6 +186,49 @@ public class MetroLine implements Serializable {
 
     public void setStations(List<MetroStation> stations) {
         this.stations = stations == null ? new ArrayList<MetroStation>() : stations;
+    }
+
+    public List<MetroRoute> getRoutes() {
+        return routes;
+    }
+
+    public void setRoutes(List<MetroRoute> routes) {
+        this.routes = routes == null ? new ArrayList<MetroRoute>() : routes;
+    }
+
+    /** 분기(운행 계통)가 있는 노선인지. Y자 노선이면 true. */
+    public boolean isBranched() {
+        return routes != null && !routes.isEmpty();
+    }
+
+    /** 분기 개수. */
+    public int getRouteCount() {
+        return routes == null ? 0 : routes.size();
+    }
+
+    /** 분기 요약 (예: "2개 분기"). 없으면 빈 문자열. */
+    public String getRouteSummary() {
+        int n = getRouteCount();
+        if (n <= 0) {
+            return "";
+        }
+        if (n == 1) {
+            return routes.get(0).getSummary();
+        }
+        return n + "개 분기";
+    }
+
+    /** 대표 계통 (없으면 첫 번째 계통). */
+    public MetroRoute getPrimaryRoute() {
+        if (routes == null || routes.isEmpty()) {
+            return null;
+        }
+        for (int i = 0; i < routes.size(); i++) {
+            if (routes.get(i).isPrimary()) {
+                return routes.get(i);
+            }
+        }
+        return routes.get(0);
     }
 
     public int getStationCount() {

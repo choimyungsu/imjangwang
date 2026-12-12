@@ -67,6 +67,11 @@
                     <c:choose>
                       <c:when test="${line.stationCount >= 2}">
                         <c:out value="${line.firstStationName}"/> &#8594; <c:out value="${line.lastStationName}"/>
+                        <c:if test="${line.branched}">
+                          <br>
+                          <span class="metro-branch-tag">분기 ${line.routeCount}개</span>
+                          <span class="metro-branch-sub"><c:out value="${line.routeSummary}"/></span>
+                        </c:if>
                       </c:when>
                       <c:otherwise><span style="color:#b91c1c">역 부족</span></c:otherwise>
                     </c:choose>

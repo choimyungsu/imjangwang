@@ -156,6 +156,25 @@ D04|화곡|37.5416|126.8403|1|0|서울 강서구 화곡동 · 5호선 화곡역 
       </div>
 
       <h3 class="metro-form-sec">
+        운행 계통 (분기) <span class="metro-form-hint">선택. Y자 노선이면 여기에 갈래를 적습니다</span>
+      </h3>
+      <div class="form-row">
+        <textarea class="textarea is-code" id="routesText" name="routesText" rows="5"
+                  spellcheck="false" placeholder="a|인천공항~하남|D00,D02,D03,D04
+b|김포~하남|D01,D02,D03,D04"><c:out value="${routesText}"/></textarea>
+        <div class="help">
+          <strong>비우면 단일 직선 노선</strong>으로 그려집니다. 위 <em>역 목록</em>의 역코드를 순서대로 적으면 됩니다.
+          <br>
+          칸 순서: <code>계통코드</code>|<code>계통이름</code>|<code>역코드,역코드,...</code>|<code>배지(선택)</code>
+          <br>
+          같은 역을 여러 계통에 함께 적으면 그 역에서 갈래가 합쳐집니다(예: 김포공항).
+          <br>
+          <span id="route-count" class="metro-count">0개 계통</span>
+          &#183; <span id="route-warn" class="metro-warn"></span>
+        </div>
+      </div>
+
+      <h3 class="metro-form-sec">
         장래 연장 좌표 <span class="metro-form-hint">선택. 한 줄에 하나: 위도오프셋|경도오프셋</span>
       </h3>
       <div class="form-row">
@@ -231,6 +250,70 @@ D04|화곡|37.5416|126.8403|1|0|서울 강서구 화곡동 · 5호선 화곡역 
   if (ta) {
     ta.addEventListener('input', updateCount);
     updateCount();
+  }
+
+  // 계통(분기) 수 실시간 표시
+  var rta = document.getElementById('routesText');
+  var rcnt = document.getElementById('route-count');
+  var rwarn = document.getElementById('route-warn');
+
+  function updateRouteCount() {
+    if (!rta) { return; }
+    // 역코드 목록
+    var codes = {};
+    if (ta) {
+      var srows = ta.value.replace(/\r\n/g, '\n').split('\n');
+      for (var i = 0; i < srows.length; i++) {
+        var srow = srows[i].trim();
+        if (!srow || srow.charAt(0) === '#') { continue; }
+        var sf = srow.split('|');
+        if (sf.length >= 2) { codes[sf[0].trim()] = true; }
+      }
+    }
+
+    var n = 0;
+    var badFields = 0;
+    var unknown = [];
+    var tooShort = 0;
+    var rrows = rta.value.replace(/\r\n/g, '\n').split('\n');
+    for (var j = 0; j < rrows.length; j++) {
+      var rrow = rrows[j].trim();
+      if (!rrow || rrow.charAt(0) === '#') { continue; }
+      n++;
+      var rf = rrow.split('|');
+      if (rf.length < 3) { badFields++; continue; }
+      var list = rf[2].split(',');
+      var cnt = 0;
+      for (var k = 0; k < list.length; k++) {
+        var c = list[k].trim();
+        if (!c) { continue; }
+        cnt++;
+        if (!codes[c]) { unknown.push(c); }
+      }
+      if (cnt < 2) { tooShort++; }
+    }
+
+    if (rcnt) { rcnt.textContent = n + '개 계통'; }
+    if (rwarn) {
+      if (badFields > 0) {
+        rwarn.innerHTML = '<strong style="color:#b91c1c">' + badFields + '개 줄의 칸이 부족합니다 (3칸 이상 필요)</strong>';
+      } else if (unknown.length) {
+        rwarn.innerHTML = '<strong style="color:#b91c1c">역 목록에 없는 코드: ' + unknown.join(', ') + '</strong>';
+      } else if (tooShort > 0) {
+        rwarn.innerHTML = '<strong style="color:#b91c1c">' + tooShort + '개 계통의 역이 2개 미만입니다</strong>';
+      } else if (n > 0) {
+        rwarn.innerHTML = '<span style="color:#1f7a44">저장하면 계통 ' + n + '개로 갈라집니다</span>';
+      } else {
+        rwarn.textContent = '';
+      }
+    }
+  }
+  if (rta) {
+    rta.addEventListener('input', updateRouteCount);
+    updateRouteCount();
+  }
+  if (ta) {
+    ta.addEventListener('input', updateRouteCount);
   }
 
   // 이름 → 코드 자동 생성 (신규 등록 시에만)

@@ -20,6 +20,14 @@ public class SiteConfigDao {
     /** site.logo 를 이 값으로 저장하면 텍스트 로고로 강제합니다. */
     public static final String LOGO_TEXT_SENTINEL = "-";
 
+    /**
+     * 카카오 지도 JavaScript 키를 담는 설정 키.
+     *
+     * <p>관리자 화면(/admin/settings)에서 저장합니다.
+     * WAR·소스에는 절대 넣지 않고 DB(또는 서버 설정 파일)에서만 읽습니다.</p>
+     */
+    public static final String KEY_KAKAO_JS = "network.kakao.javascript.key";
+
     private static final Map<String, String> DEFAULTS = new LinkedHashMap<String, String>();
 
     static {

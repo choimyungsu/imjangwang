@@ -4,6 +4,7 @@ import kr.salzip.imjangwang.dao.AdminLogDao;
 import kr.salzip.imjangwang.model.MetroFuturePoint;
 import kr.salzip.imjangwang.model.MetroLine;
 import kr.salzip.imjangwang.model.MetroPathPoint;
+import kr.salzip.imjangwang.model.MetroRoute;
 import kr.salzip.imjangwang.model.MetroStation;
 import kr.salzip.imjangwang.model.MetroTransfer;
 import kr.salzip.imjangwang.service.MetroService;
@@ -71,6 +72,7 @@ public class AdminMetroServlet extends AdminBaseServlet {
                 futures = new ArrayList<MetroFuturePoint>();
                 // 폼에는 라벨만 보여 주고, 좌표는 그대로 유지합니다.
                 req.setAttribute("stationText", stationText(line));
+                req.setAttribute("routesText", routesText(line));
                 req.setAttribute("futureText", "");
             } else {
                 line = new MetroLine();
@@ -80,6 +82,7 @@ public class AdminMetroServlet extends AdminBaseServlet {
                 line.setFutureAnchor("first");
                 line.setSortOrder((int) metroService.countAll() * 10 + 10);
                 req.setAttribute("stationText", "");
+                req.setAttribute("routesText", "");
                 req.setAttribute("futureText", "");
             }
 
@@ -142,12 +145,15 @@ public class AdminMetroServlet extends AdminBaseServlet {
         form.setActive(bool(req, "isActive"));
 
         String stationText = str(req, "stationText");
+        String routesText = str(req, "routesText");
         String futureText = str(req, "futureText");
 
         List<MetroStation> stations;
+        List<MetroRoute> routes;
         List<MetroFuturePoint> futures;
         try {
             stations = parseStations(stationText);
+            routes = parseRoutes(routesText, stations);
             futures = parseFuture(futureText);
         } catch (IllegalArgumentException e) {
             flashError(req, e.getMessage());
@@ -169,7 +175,7 @@ public class AdminMetroServlet extends AdminBaseServlet {
 
         long savedId;
         try {
-            savedId = metroService.save(form, stations, futures);
+            savedId = metroService.save(form, stations, futures, routes);
         } catch (IllegalArgumentException e) {
             flashError(req, e.getMessage());
             redirect(req, resp, id > 0L ? "/admin/metro/edit?id=" + id : "/admin/metro/new");
@@ -182,10 +188,12 @@ public class AdminMetroServlet extends AdminBaseServlet {
 
         logDao.write(adminId(req), id > 0L ? "UPDATE" : "CREATE", "METRO", savedId,
                 (id > 0L ? "전철노선 수정: " : "전철노선 등록: ") + form.getLineName()
-                        + " (역 " + stations.size() + "개)",
+                        + " (역 " + stations.size() + "개"
+                        + (routes.isEmpty() ? "" : ", 분기 " + routes.size() + "개") + ")",
                 WebUtil.clientIp(req));
 
-        flash(req, "노선이 저장되었습니다. (역 " + stations.size() + "개)");
+        flash(req, "노선이 저장되었습니다. (역 " + stations.size() + "개"
+                + (routes.isEmpty() ? "" : ", 분기 " + routes.size() + "개") + ")");
         redirect(req, resp, "/admin/metro");
     }
 
@@ -218,7 +226,8 @@ public class AdminMetroServlet extends AdminBaseServlet {
                         int order = intVal(req, "sortOrder_" + id, fallback);
                         line.setSortOrder(order);
                         // 역 목록은 그대로 두고 노선 메타만 갱신합니다.
-                        metroService.save(line, line.getStations(), null);
+                        // (역을 다시 넣으면 역 ID 가 바뀌어 계통 정의가 CASCADE 로 지워집니다)
+                        metroService.save(line, null, null);
                     }
                     fallback += 10;
                 } catch (NumberFormatException ignore) {
@@ -241,7 +250,8 @@ public class AdminMetroServlet extends AdminBaseServlet {
             return;
         }
         line.setActive(!line.isActive());
-        metroService.save(line, line.getStations(), null);
+        // 역을 다시 넣지 않습니다 (계통 FK 보존)
+        metroService.save(line, null, null);
         logDao.write(adminId(req), "UPDATE", "METRO", id,
                 "전철노선 공개상태 변경: " + line.getLineName() + " → " + line.getActiveText(),
                 WebUtil.clientIp(req));
@@ -424,6 +434,116 @@ public class AdminMetroServlet extends AdminBaseServlet {
                 }
             }
             sb.append(tr);
+        }
+        return sb.toString();
+    }
+
+    // ------------------------------------------------------------------
+    //  운행 계통(분기) 텍스트 파싱
+    // ------------------------------------------------------------------
+
+    /**
+     * 운행 계통 텍스트를 파싱합니다.
+     *
+     * <pre>
+     * 계통코드|계통이름|역코드,역코드,역코드,...
+     * a|인천공항~하남|D01,D02,D03
+     * b|김포~하남|D00,D02,D03
+     * </pre>
+     *
+     * <p>역은 <b>앞에서 입력한 역 목록의 역코드</b>로 지정합니다.
+     * 계통을 비우면 단일 직선 노선(기존 방식)으로 그려집니다.
+     * 같은 역을 여러 계통이 함께 지날 수 있습니다 (분기 합류역).</p>
+     */
+    private List<MetroRoute> parseRoutes(String text, List<MetroStation> stations) {
+        List<MetroRoute> out = new ArrayList<MetroRoute>();
+        if (text == null || text.trim().isEmpty()) {
+            return out;
+        }
+
+        // 역코드 → 역 객체
+        java.util.Map<String, MetroStation> byCode = new java.util.LinkedHashMap<String, MetroStation>();
+        for (MetroStation s : stations) {
+            byCode.put(s.getStationCode(), s);
+        }
+
+        String[] lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n");
+        int lineNo = 0;
+        int seq = 0;
+        for (String raw : lines) {
+            lineNo++;
+            String row = raw.trim();
+            if (row.isEmpty() || row.startsWith("#")) {
+                continue;
+            }
+
+            String[] f = row.split("\\|", -1);
+            if (f.length < 3) {
+                throw new IllegalArgumentException(
+                        lineNo + "번째 계통 줄: 형식이 맞지 않습니다. (계통코드|계통이름|역코드,역코드,...) — " + row);
+            }
+
+            MetroRoute r = new MetroRoute();
+            String code = trim(f[0]);
+            r.setRouteCode(code.isEmpty() ? ("r" + (seq + 1)) : code);
+            String name = trim(f[1]);
+            r.setRouteName(name.isEmpty() ? r.getRouteCode() : name);
+            if (f.length > 3) {
+                r.setBadge(trim(f[3]));
+            }
+            r.setSortOrder(seq);
+            r.setPrimary(seq == 0);
+
+            String[] codes = trim(f[2]).split(",");
+            for (String c : codes) {
+                String cd = trim(c);
+                if (cd.isEmpty()) {
+                    continue;
+                }
+                MetroStation st = byCode.get(cd);
+                if (st == null) {
+                    throw new IllegalArgumentException(
+                            lineNo + "번째 계통 줄: 알 수 없는 역코드입니다 — " + cd
+                                    + " (역 목록에 있는 코드만 쓸 수 있습니다)");
+                }
+                r.getStations().add(st);
+            }
+
+            if (r.getStations().size() < 2) {
+                throw new IllegalArgumentException(
+                        lineNo + "번째 계통 줄: 역을 2개 이상 지정하세요. (현재 "
+                                + r.getStations().size() + "개)");
+            }
+
+            out.add(r);
+            seq++;
+        }
+        return out;
+    }
+
+    /** 저장된 계통을 다시 폼 텍스트로 만듭니다. */
+    private String routesText(MetroLine line) {
+        if (!line.isBranched()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (MetroRoute r : line.getRoutes()) {
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(r.getRouteCode()).append('|')
+              .append(r.getRouteName()).append('|');
+
+            List<MetroStation> sts = r.getStations();
+            for (int i = 0; i < sts.size(); i++) {
+                if (i > 0) {
+                    sb.append(',');
+                }
+                sb.append(sts.get(i).getStationCode());
+            }
+            if (r.getBadge() != null && !r.getBadge().trim().isEmpty()) {
+                sb.append('|').append(r.getBadge());
+            }
         }
         return sb.toString();
     }

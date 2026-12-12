@@ -732,6 +732,7 @@
         }
 
         function persistLine(line) {
+            if (!line || !line.storeKey) return false;
             const stations = {};
             line.stations.forEach(st => {
                 stations[st.id] = { lat: st.lat, lng: st.lng };
@@ -753,6 +754,7 @@
         }
 
         function applySaved(line) {
+            if (!line || !line.storeKey) return;
             const saved = readSaved(line.storeKey);
             if (!saved) return;
 
@@ -789,6 +791,9 @@
                 id: cfg.id,
                 index,
                 isUser: !!cfg.isUser,
+                /* 분기 노선: 같은 groupId 를 가진 계통들은 한 노선으로 묶여 표시/숨김됩니다. */
+                groupId: cfg.groupId || null,
+                routeCode: cfg.routeCode || null,
                 label: cfg.label,
                 shortLabel: cfg.shortLabel,
                 badge: cfg.badge,
@@ -820,7 +825,14 @@
             };
 
             line.origCurves = cfg.mids.map((pts, seg) =>
-                pts.map(([lat, lng]) => toSegmentCurve(line, seg, lat, lng))
+                pts.map(cp => {
+                    if (Array.isArray(cp)) {
+                        // [lat, lng] 절대좌표
+                        return toSegmentCurve(line, seg, cp[0], cp[1]);
+                    }
+                    // { t, perp } 상대좌표 (API 가 내려주는 형식)
+                    return { t: Number(cp.t) || 0, perp: Number(cp.perp) || 0 };
+                })
             );
             line.curves = line.origCurves.map(list => list.map(cp => ({ ...cp })));
 
@@ -1776,15 +1788,25 @@
             } catch (err) { /* 저장 실패 무시 */ }
         }
 
-        function isLineVisible(id) { return !hiddenLineIds[id]; }
+        /* 표시/숨김은 "그룹"(노선) 단위입니다. 분기 계통은 모두 함께 켜고 꺼집니다. */
+        function visKey(l) {
+            if (!l) return '';
+            if (typeof l === 'string') return l;
+            return l.groupId || l.id || '';
+        }
+        function isLineVisible(key) { return !hiddenLineIds[key]; }
 
         function visibleLines() { return LINES.filter(l => isLineVisible(l.id)); }
 
         function applyLineVisibility(line) {
             if (!line) return;
-            const on = isLineVisible(line.id);
+            const on = isLineVisible(visKey(line));
             if (line.train) line.train.setMap(on ? map : null);
-            if (line.markers) line.markers.forEach(mk => mk.setVisible(on));
+            if (line.markers) line.markers.forEach((mk, idx) => {
+                // 분기 계통이 같은 역을 공유하면 한 번만 그립니다.
+                const shared = line.hiddenMarkerIdx && line.hiddenMarkerIdx[idx];
+                mk.setVisible(on && !shared);
+            });
             if (line.handles) line.handles.forEach(h => h.marker.setMap(null));
             Object.keys(line.layers || {}).forEach(k => {
                 if (line.layers[k]) line.layers[k].setMap(on ? map : null);
@@ -1808,10 +1830,12 @@
             buildVectorBaseMap();
         }
 
-        function setLineVisible(id, visible) {
-            if (visible) delete hiddenLineIds[id]; else hiddenLineIds[id] = true;
+        function setLineVisible(key, visible) {
+            if (visible) delete hiddenLineIds[key]; else hiddenLineIds[key] = true;
             saveHiddenIds();
-            if (!visible && activeLineId === id) {
+
+            const active = LINE_BY_ID[activeLineId];
+            if (!visible && active && visKey(active) === key) {
                 const first = visibleLines()[0];
                 if (first) selectLine(first.id);
             }
@@ -1820,7 +1844,7 @@
 
         function setAllLinesVisible(visible) {
             hiddenLineIds = {};
-            if (!visible) LINES.forEach(l => { hiddenLineIds[l.id] = true; });
+            if (!visible) LINES.forEach(l => { hiddenLineIds[visKey(l)] = true; });
             saveHiddenIds();
             const first = visibleLines()[0];
             if (first) selectLine(first.id);
@@ -1832,23 +1856,113 @@
             if (!el) return;
             if (!LINES.length) { el.innerHTML = ''; return; }
 
-            const allOn = LINES.every(l => isLineVisible(l.id));
+            /* 분기 노선은 계통(route)이 여러 개여도 칩은 노선 1개로 묶습니다. */
+            const groups = [];
+            const gIndex = {};
+            LINES.forEach(l => {
+                const key = visKey(l);
+                if (!(key in gIndex)) {
+                    gIndex[key] = groups.length;
+                    groups.push({ key, label: l.label, shortLabel: l.shortLabel, badge: l.badge, color: l.color, routes: [] });
+                }
+                groups[gIndex[key]].routes.push(l);
+            });
+
+            const allOn = groups.every(g => isLineVisible(g.key));
             const parts = [];
             parts.push('<button data-vis-all="1" title="모든 노선을 다시 표시합니다" class="shrink-0 px-2 py-1 rounded-lg text-[10px] font-black border transition '
                 + (allOn ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50')
                 + '">전체 보기</button>');
 
-            LINES.forEach(l => {
-                const on = isLineVisible(l.id);
-                parts.push('<button data-vis-line="' + l.id + '" title="' + (l.label || l.shortLabel) + '" class="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border transition '
+            groups.forEach(g => {
+                const on = isLineVisible(g.key);
+                const sub = g.routes.length > 1
+                    ? ' (' + g.routes.map(r => r.routeCode || r.shortLabel).join('·') + ')'
+                    : '';
+                parts.push('<button data-vis-line="' + g.key + '" title="' + (g.label || g.shortLabel) + sub + '" class="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border transition '
                     + (on ? 'bg-white text-slate-900 border-slate-300 shadow-sm' : 'bg-slate-100 text-slate-400 border-slate-200')
                     + '">'
-                    + '<span class="inline-flex items-center justify-center w-4 h-4 rounded-full text-white text-[8px] font-black" style="background:' + (on ? l.color : '#94a3b8') + ';">' + l.badge + '</span>'
-                    + '<span>' + l.shortLabel + '</span>'
+                    + '<span class="inline-flex items-center justify-center w-4 h-4 rounded-full text-white text-[8px] font-black" style="background:' + (on ? g.color : '#94a3b8') + ';">' + g.badge + '</span>'
+                    + '<span>' + g.shortLabel + '</span>'
+                    + (g.routes.length > 1 ? '<span class="text-[9px] px-1 rounded bg-slate-900/10">' + g.routes.length + '분기</span>' : '')
                     + '<span class="text-[9px]">' + (on ? '✓' : '+') + '</span>'
                     + '</button>');
             });
             el.innerHTML = parts.join('');
+        }
+
+        /**
+         * 노선 1개를 화면용 노선 설정 배열로 전개합니다.
+         *
+         * <p>분기(Y자) 노선은 계통(route)마다 하나의 "노선"으로 펼칩니다.
+         * 엔진은 직선 노선만 알면 되고, 역 마커·선로·열차·전광판은
+         * 기존 코드가 그대로 처리합니다.</p>
+         */
+        function expandLineCfg(cfg) {
+            const routes = cfg && Array.isArray(cfg.routes) ? cfg.routes : null;
+            if (!routes || !routes.length) {
+                return [cfg];
+            }
+
+            const all = cfg.stations || [];
+            const out = [];
+            routes.forEach(route => {
+                const idxs = Array.isArray(route.stations) ? route.stations : [];
+                if (idxs.length < 2) return;
+
+                const stations = [];
+                const labelOffsets = [];
+                let ok = true;
+                idxs.forEach(i => {
+                    const st = all[i];
+                    if (!st) { ok = false; return; }
+                    stations.push(st);
+                    labelOffsets.push((cfg.labelOffsets && cfg.labelOffsets[i]) || 'left-7 -top-2');
+                });
+                if (!ok) return;
+
+                const routeName = route.name || route.code || '계통';
+                out.push({
+                    id: cfg.id + '--' + (route.code || out.length),
+                    groupId: cfg.id,
+                    routeCode: route.name || route.code || '',
+                    label: (cfg.label || cfg.shortLabel) + ' · ' + routeName,
+                    shortLabel: routes.length > 1 ? ((cfg.shortLabel || cfg.label) + ' ' + (route.badge || routeName)) : (cfg.shortLabel || cfg.label),
+                    badge: route.badge || cfg.badge,
+                    color: cfg.color,
+                    colorDark: cfg.colorDark,
+                    storeKey: null,
+                    stub: route.stub || cfg.stub,
+                    dirLabels: route.dirLabels || cfg.dirLabels,
+                    future: route.future || null,
+                    labelOffsets,
+                    stations,
+                    mids: Array.isArray(route.mids) ? route.mids : [],
+                    isRoute: true
+                });
+            });
+
+            return out.length ? out : [cfg];
+        }
+
+        /**
+         * 분기 계통이 같은 역을 공유할 때(예: 김포공항·삼성) 마커가 겹쳐
+         * 두 번 그려지지 않도록, 먼저 등록된 계통만 마커를 남깁니다.
+         */
+        function applySharedStationDedupe() {
+            const seen = {};
+            LINES.forEach(line => {
+                line.hiddenMarkerIdx = {};
+                if (!line.isRoute) return;
+                line.stations.forEach((st, idx) => {
+                    const k = Number(st.lat).toFixed(6) + ',' + Number(st.lng).toFixed(6);
+                    if (seen[k]) {
+                        line.hiddenMarkerIdx[idx] = true;
+                    } else {
+                        seen[k] = true;
+                    }
+                });
+            });
         }
 
         /* ---------- DB 노선 로딩 ---------- */
@@ -1860,8 +1974,10 @@
                     const list = (data && Array.isArray(data.lines)) ? data.lines : [];
                     if (!list.length) throw new Error('등록된 노선이 없습니다');
                     list.forEach(cfg => {
-                        try { registerLine(cfg); }
-                        catch (err) { console.warn('[metro] 노선 등록 실패', cfg && cfg.id, err); }
+                        expandLineCfg(cfg).forEach(sub => {
+                            try { registerLine(sub); }
+                            catch (err) { console.warn('[metro] 노선 등록 실패', sub && sub.id, err); }
+                        });
                     });
                     if (data && data.center && map) {
                         map.setCenter(toLatLng(data.center.lat, data.center.lng));
@@ -1885,13 +2001,20 @@
                             console.warn('[draw] 사용자 노선을 복원하지 못했습니다.', err);
                         }
                     });
+                    applySharedStationDedupe();
                 });
         }
 
         function renderBadges() {
             if (!badgeRowEl) return;
-            badgeRowEl.innerHTML = LINES.map(l =>
-                `<span class="inline-flex items-center justify-center min-w-[20px] w-5 h-5 px-1 rounded-full text-white font-black text-[9px] ring-2 ring-slate-900" style="background:${l.color};opacity:${isLineVisible(l.id) ? '1' : '0.3'};">${l.badge}</span>`
+            const seen = {};
+            badgeRowEl.innerHTML = LINES.filter(l => {
+                const k = visKey(l);
+                if (seen[k]) return false;
+                seen[k] = true;
+                return true;
+            }).map(l =>
+                `<span class="inline-flex items-center justify-center min-w-[20px] w-5 h-5 px-1 rounded-full text-white font-black text-[9px] ring-2 ring-slate-900" style="background:${l.color};opacity:${isLineVisible(visKey(l)) ? '1' : '0.3'};">${l.badge}</span>`
             ).join('');
         }
 
@@ -2801,8 +2924,8 @@
         function rebuildFollowOptions() {
             if (!followSelect) return;
             followSelect.innerHTML = '<option value="none">추적 끔</option>' +
-                LINES.filter(l => isLineVisible(l.id))
-                     .map(l => `<option value="${l.id}">${l.shortLabel} 추적</option>`).join('');
+                LINES.filter(l => isLineVisible(visKey(l)))
+                     .map(l => `<option value="${l.id}">${(l.groupId ? l.shortLabel + ' ' + (l.routeCode || '') : l.shortLabel)} 추적</option>`).join('');
             followSelect.value = (followTarget && LINE_BY_ID[followTarget]) ? followTarget : 'none';
         }
 

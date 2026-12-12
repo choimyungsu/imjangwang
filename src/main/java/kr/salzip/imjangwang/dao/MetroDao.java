@@ -3,6 +3,7 @@ package kr.salzip.imjangwang.dao;
 import kr.salzip.imjangwang.model.MetroFuturePoint;
 import kr.salzip.imjangwang.model.MetroLine;
 import kr.salzip.imjangwang.model.MetroPathPoint;
+import kr.salzip.imjangwang.model.MetroRoute;
 import kr.salzip.imjangwang.model.MetroStation;
 import kr.salzip.imjangwang.model.MetroTransfer;
 import kr.salzip.imjangwang.util.Db;
@@ -116,6 +117,21 @@ public class MetroDao {
             p.setDLat(rs.getDouble("d_lat"));
             p.setDLng(rs.getDouble("d_lng"));
             return p;
+        }
+    };
+
+    private static final Db.RowMapper<MetroRoute> ROUTE_MAPPER = new Db.RowMapper<MetroRoute>() {
+        @Override
+        public MetroRoute map(ResultSet rs) throws SQLException {
+            MetroRoute r = new MetroRoute();
+            r.setRouteId(rs.getLong("route_id"));
+            r.setLineId(rs.getLong("line_id"));
+            r.setRouteCode(DaoSupport.str(rs, "route_code"));
+            r.setRouteName(DaoSupport.str(rs, "route_name"));
+            r.setBadge(DaoSupport.str(rs, "badge"));
+            r.setSortOrder(rs.getInt("sort_order"));
+            r.setPrimary(rs.getInt("is_primary") == 1);
+            return r;
         }
     };
 
@@ -254,6 +270,9 @@ public class MetroDao {
                 }
             }
         }
+
+        // 운행 계통(분기) — 08 스키마가 없으면 조용히 건너뜁니다.
+        attachRoutes(lines, stationById);
     }
 
     /** 노선의 장래 연장 좌표. */
@@ -262,6 +281,86 @@ public class MetroDao {
                 + "FROM iw_metro_future_point WHERE line_id = ? "
                 + "ORDER BY point_index ASC, point_id ASC";
         return Db.query(sql, FUTURE_MAPPER, lineId);
+    }
+
+    /**
+     * 노선의 운행 계통(분기)과 각 계통이 지나는 역 순서를 읽어 붙입니다.
+     *
+     * <p>08 스키마가 아직 적용되지 않은 환경에서도 화면이 죽지 않도록
+     * 예외는 삼키고 빈 목록을 돌려줍니다.</p>
+     */
+    private void attachRoutes(List<MetroLine> lines, Map<Long, MetroStation> stationById) {
+        if (lines == null || lines.isEmpty()) {
+            return;
+        }
+
+        StringBuilder ids = new StringBuilder();
+        Map<Long, MetroLine> byId = new LinkedHashMap<Long, MetroLine>();
+        for (int i = 0; i < lines.size(); i++) {
+            MetroLine l = lines.get(i);
+            byId.put(l.getLineId(), l);
+            if (i > 0) {
+                ids.append(',');
+            }
+            ids.append(l.getLineId());
+        }
+
+        List<MetroRoute> routes;
+        try {
+            String sql = "SELECT route_id, line_id, route_code, route_name, badge, sort_order, is_primary "
+                    + "FROM iw_metro_route WHERE line_id IN (" + ids + ") "
+                    + "ORDER BY line_id ASC, sort_order ASC, route_id ASC";
+            routes = Db.query(sql, ROUTE_MAPPER);
+        } catch (RuntimeException e) {
+            // 08 스키마 미적용 → 분기 없이 단일 노선으로 동작
+            return;
+        }
+        if (routes.isEmpty()) {
+            return;
+        }
+
+        Map<Long, MetroRoute> routeById = new LinkedHashMap<Long, MetroRoute>();
+        StringBuilder rIds = new StringBuilder();
+        for (int i = 0; i < routes.size(); i++) {
+            MetroRoute r = routes.get(i);
+            routeById.put(r.getRouteId(), r);
+            MetroLine owner = byId.get(r.getLineId());
+            if (owner != null) {
+                owner.getRoutes().add(r);
+            }
+            if (i > 0) {
+                rIds.append(',');
+            }
+            rIds.append(r.getRouteId());
+        }
+
+        // 계통별 역 순서
+        String rsSql = "SELECT route_id, station_id FROM iw_metro_route_station "
+                + "WHERE route_id IN (" + rIds + ") "
+                + "ORDER BY route_id ASC, sort_order ASC, route_station_id ASC";
+        for (LongPair pair : Db.query(rsSql, new Db.RowMapper<LongPair>() {
+            @Override
+            public LongPair map(ResultSet rs) throws SQLException {
+                return new LongPair(rs.getLong("route_id"), rs.getLong("station_id"));
+            }
+        })) {
+            MetroRoute route = routeById.get(pair.a);
+            MetroStation st = stationById.get(pair.b);
+            if (route != null && st != null) {
+                route.getStations().add(st);
+            }
+        }
+    }
+
+    /** 두 개의 long 을 담는 최소 홀더 (계통-역 연결 조회용). */
+    private static final class LongPair {
+        private final long a;
+        private final long b;
+
+        private LongPair(long a, long b) {
+            this.a = a;
+            this.b = b;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -332,6 +431,9 @@ public class MetroDao {
                             s.getDisplayNameOrBuilt(), s.getLat(), s.getLng(),
                             s.isTransfer() ? 1 : 0, s.isFuture() ? 1 : 0,
                             nullToEmpty(s.getAreaDesc()), nullToEmpty(s.getLabelOffset()), i);
+                    // 계통(iw_metro_route_station)이 이 역을 가리킬 수 있도록 ID 를 되돌려 줍니다.
+                    s.setStationId(stationId);
+                    s.setLineId(lineId);
 
                     List<MetroTransfer> transfers = s.getTransfers();
                     for (int j = 0; j < transfers.size(); j++) {
@@ -357,6 +459,70 @@ public class MetroDao {
                 }
             }
         });
+    }
+
+    /**
+     * 운행 계통(분기)을 교체합니다.
+     *
+     * <p>{@code routes} 가 {@code null} 이면 계통 테이블을 건드리지 않습니다.
+     * 빈 목록이면 모든 계통을 지워 단일 직선 노선으로 되돌립니다.</p>
+     *
+     * <p>계통의 역은 {@code station.getStationId()} 로 연결합니다.
+     * 따라서 {@link #replaceStations} 를 <b>먼저</b> 호출해 역 ID 를 확정한 뒤
+     * 이 메서드를 호출해야 합니다.</p>
+     */
+    public void replaceRoutes(final long lineId, final List<MetroRoute> routes) {
+        Db.inTransaction(new Db.TxWork() {
+            @Override
+            public void run(Connection con) throws SQLException {
+                exec(con, "DELETE FROM iw_metro_route WHERE line_id = ?", lineId);
+                if (routes == null || routes.isEmpty()) {
+                    return;
+                }
+
+                for (int i = 0; i < routes.size(); i++) {
+                    MetroRoute r = routes.get(i);
+
+                    String code = r.getRouteCode();
+                    if (code == null || code.trim().isEmpty()) {
+                        code = "r" + (i + 1);
+                    }
+                    String name = r.getRouteName();
+                    if (name == null || name.trim().isEmpty()) {
+                        name = code;
+                    }
+
+                    long routeId = insertReturningKey(con,
+                            "INSERT INTO iw_metro_route "
+                            + "(line_id, route_code, route_name, badge, sort_order, is_primary) "
+                            + "VALUES (?,?,?,?,?,?)",
+                            lineId, code.trim(), name.trim(),
+                            nullToEmpty(r.getBadge()), i,
+                            (r.isPrimary() || (i == 0 && !hasPrimary(routes))) ? 1 : 0);
+
+                    List<MetroStation> sts = r.getStations();
+                    for (int j = 0; j < sts.size(); j++) {
+                        MetroStation s = sts.get(j);
+                        if (s.getStationId() <= 0L) {
+                            continue;
+                        }
+                        exec(con, "INSERT INTO iw_metro_route_station "
+                                + "(route_id, station_id, sort_order) VALUES (?,?,?)",
+                                routeId, s.getStationId(), j);
+                    }
+                }
+            }
+        });
+    }
+
+    /** 대표 계통이 하나라도 지정되어 있는지. */
+    private static boolean hasPrimary(List<MetroRoute> routes) {
+        for (int i = 0; i < routes.size(); i++) {
+            if (routes.get(i).isPrimary()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 장래 연장 좌표를 교체합니다. */

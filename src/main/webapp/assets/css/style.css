@@ -901,3 +901,41 @@ mark { background: #ffe9a8; color: inherit; padding: 0 2px; border-radius: 2px; 
   .textarea.is-code { font-size: 12px; }
   .metro-form-hint { display: block; margin: 4px 0 0; }
 }
+
+/* ---------- 전철노선 분기(운행 계통) — append 전용 ---------- */
+.metro-branch-tag {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: #eef6f7;
+  border: 1px solid #bcd9dd;
+  color: #0b5563;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.metro-branch-sub {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 10.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.key-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 2px;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.key-state.on { background: #eefaf1; border: 1px solid #bfe3c8; color: #1a6b38; }
+.key-state.off { background: #fdf3f3; border: 1px solid #f0c9c5; color: #a5342a; }
+.key-masked {
+  font-family: ui-monospace, "D2Coding", Consolas, monospace;
+  font-size: 12px;
+  word-break: break-all;
+  color: var(--ink-soft);
+}
