@@ -62,49 +62,17 @@
             box-shadow: 0 0 0 2px rgba(255, 255, 255, .28) inset;
         }
 
-        /* ---------- 사진 지점 마커 ---------- */
-        .site-pin {
-            position: relative;
-            cursor: pointer;
-            touch-action: manipulation;
-            user-select: none;
-            -webkit-user-select: none;
-            transform: translate(-50%, -100%);
-        }
-        .site-pin .pin-body {
-            width: 34px; height: 34px; border-radius: 50% 50% 50% 6px;
-            transform: rotate(-45deg);
-            display: flex; align-items: center; justify-content: center;
-            box-shadow: 0 3px 10px rgba(15, 23, 42, .45);
-            border: 2.5px solid #fff;
-        }
-        .site-pin .pin-body > span {
-            transform: rotate(45deg);
-            font-size: 10px; font-weight: 900; color: #fff; letter-spacing: -.3px;
-        }
-        .site-pin .pin-count {
-            position: absolute; top: -7px; right: -9px;
-            min-width: 17px; height: 17px; padding: 0 4px;
-            border-radius: 999px; background: #f59e0b; color: #1f2937;
-            font-size: 9px; font-weight: 900; line-height: 17px; text-align: center;
-            border: 1.5px solid #fff;
-            box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
-        }
-        .site-pin:hover .pin-body { filter: brightness(1.12); }
-        .site-pin.is-active .pin-body { box-shadow: 0 0 0 4px rgba(245, 158, 11, .55), 0 3px 10px rgba(15,23,42,.5); }
-        .site-pin.is-draggable { cursor: grab; }
-        .site-pin.is-draggable:active { cursor: grabbing; }
+        /* ---------- 사진 지점 마커 ----------
+           카카오 네이티브 Marker(kakao.maps.Marker)를 씁니다.
+           HTML 오버레이 + CSS transform 보정은 확대·축소 때 SDK 가 계산한
+           앵커와 CSS 보정값이 서로 어긋나 마커가 밀리는 원인이 되므로,
+           아이콘(SVG)에 모양·지점코드·사진 수를 모두 담아 좌표를 SDK 가
+           직접 관리하도록 했습니다. (배율이 바뀌어도 정확히 고정됩니다) */
 
-        /* ---------- 그리기 점 ---------- */
-        .draw-dot {
-            width: 16px; height: 16px; border-radius: 50%;
-            background: #fff; border: 3px solid #1d4ed8;
-            box-shadow: 0 2px 6px rgba(15, 23, 42, .4);
-            transform: translate(-50%, -50%);
-            pointer-events: none;
-        }
-        .draw-dot.is-first { border-color: #059669; }
-        .draw-dot.is-last  { background: #1d4ed8; border-color: #fff; }
+        /* ---------- 그리기 점 ----------
+           사진 지점과 같은 이유로 CSS translate 대신
+           MarkerImage 의 offset 으로 중심을 고정합니다. */
+        .draw-dot-svg { display: block; }
 
         /* ---------- 사진 뷰어 (라이트박스) ---------- */
         #photo-modal {
@@ -540,18 +508,6 @@
             return map.getProjection().coordsFromContainerPoint(pt);
         }
 
-        function makeOverlay(lat, lng, element, opt) {
-            const o = opt || {};
-            return new kakao.maps.CustomOverlay({
-                position: toLatLng(lat, lng),
-                content: element,
-                xAnchor: typeof o.xAnchor === 'number' ? o.xAnchor : 0.5,
-                yAnchor: typeof o.yAnchor === 'number' ? o.yAnchor : 0.5,
-                zIndex: o.zIndex || 300,
-                clickable: o.clickable !== false
-            });
-        }
-
         function fitToPoints(pts, pad) {
             if (!map || !pts || !pts.length) return;
             if (pts.length === 1) {
@@ -604,7 +560,15 @@
             ROADS.forEach(road => {
                 (road._layers || []).forEach(l => l.setMap(null));
                 road._layers = [];
-                (road._pins || []).forEach(o => o.setMap(null));
+
+                /* 사진 지점 마커는 site 객체에 붙어 있으므로 지점 단위로 지웁니다. */
+                (road.sites || []).forEach(site => {
+                    if (site._marker) {
+                        try { site._marker.setMap(null); } catch (e) { /* 무시 */ }
+                        site._marker = null;
+                        site._highlighted = false;
+                    }
+                });
                 road._pins = [];
             });
         }
@@ -649,95 +613,141 @@
             });
         }
 
-        /** 사진 지점 마커 1개를 그립니다. */
-        function drawSitePin(road, site) {
-            const el = document.createElement('div');
-            el.className = 'site-pin';
-            el.style.cssText = 'transform:translate(-50%,-100%);position:relative;';
+        /**
+         * 도로 그리기용 점 마커 이미지(SVG).
+         * MarkerImage 의 offset 으로 중심을 고정하므로 CSS transform 이 필요 없습니다.
+         */
+        function draftDotImage(isFirst) {
+            const fill = isFirst ? '#059669' : '#ffffff';
+            const stroke = isFirst ? '#ffffff' : '#1d4ed8';
+            const svg =
+                '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">'
+                + '<circle cx="10" cy="10" r="8" fill="' + fill + '" stroke="' + stroke + '" stroke-width="3"/>'
+                + '</svg>';
+            return new kakao.maps.MarkerImage(
+                'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),
+                new kakao.maps.Size(20, 20),
+                { offset: new kakao.maps.Point(10, 10) }
+            );
+        }
 
+        /**
+         * 사진 지점 마커 이미지(SVG)를 만듭니다.
+         *
+         * 좌표 고정은 카카오 Marker 의 offset 이 담당하므로 CSS transform 으로
+         * 위치를 보정하지 않습니다. (CSS 픽셀 보정 + overlay anchor 를 같이 쓰면
+         * 확대·축소 때 화면상 위치가 실제 좌표와 어긋납니다)
+         */
+        function siteMarkerImage(road, site, active) {
             const n = (site.photos || []).length;
-            el.innerHTML =
-                '<div class="pin-body" style="background:' + esc(road.color || '#1D4ED8') + ';">' +
-                    '<span>' + esc(site.code || '·') + '</span>' +
-                '</div>' +
-                (n > 0 ? '<div class="pin-count">' + n + '</div>' : '');
+            const color = road.color || '#1D4ED8';
+            const dark = road.colorDark || color;
+            const code = String(site.code || '\u00b7');
+            const fs = code.length > 2 ? 9 : 12;
+            const badgeFs = n > 9 ? 8 : 10;
 
-            el.addEventListener('click', ev => {
-                ev.stopPropagation();
+            const svg =
+                '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="56" viewBox="0 0 48 56">'
+                + (active
+                    ? '<circle cx="24" cy="22" r="23" fill="none" stroke="#f59e0b" stroke-width="3" opacity="0.95"/>'
+                    : '')
+                + '<polygon points="16,36 32,36 24,54" fill="' + dark + '"/>'
+                + '<circle cx="24" cy="22" r="19" fill="' + dark + '"/>'
+                + '<circle cx="24" cy="22" r="16.5" fill="' + color + '" stroke="#ffffff" stroke-width="2.5"/>'
+                + '<text x="24" y="22" text-anchor="middle" dominant-baseline="central" '
+                +   'font-family="Noto Sans KR,Apple SD Gothic Neo,sans-serif" font-size="' + fs + '" '
+                +   'font-weight="900" fill="#ffffff">' + esc(code) + '</text>'
+                + (n > 0
+                    ? '<circle cx="38" cy="9" r="8.5" fill="#f59e0b" stroke="#ffffff" stroke-width="1.8"/>'
+                      + '<text x="38" y="9" text-anchor="middle" dominant-baseline="central" '
+                      + 'font-family="Inter,sans-serif" font-size="' + badgeFs + '" '
+                      + 'font-weight="900" fill="#1f2937">' + (n > 99 ? '99+' : n) + '</text>'
+                    : '')
+                + '</svg>';
+
+            return new kakao.maps.MarkerImage(
+                'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),
+                new kakao.maps.Size(48, 56),
+                { offset: new kakao.maps.Point(24, 54), alt: site.name || code }
+            );
+        }
+
+        /**
+         * 사진 지점 마커 1개를 그립니다 (카카오 네이티브 Marker).
+         *
+         * Marker 는 지도 SDK 가 좌표↔화면 변환을 직접 관리하므로
+         * 확대·축소를 반복해도 마커 끝(핀 끝)이 항상 같은 지점을 가리킵니다.
+         */
+        function drawSitePin(road, site) {
+            const marker = new kakao.maps.Marker({
+                position: toLatLng(site.lat, site.lng),
+                image: siteMarkerImage(road, site, false),
+                draggable: !!(IS_ADMIN && site.siteId),
+                zIndex: 200,
+                clickable: true
+            });
+            marker.setMap(map);
+
+            kakao.maps.event.addListener(marker, 'click', () => {
                 if (drawMode || siteCreateMode) return;
                 openSitePanel(road, site);
             });
 
-            const overlay = makeOverlay(site.lat, site.lng, el, { xAnchor: 0.5, yAnchor: 1, zIndex: 200 });
-            overlay.setMap(map);
-
-            /* 관리자면 마커를 끌어 위치를 옮길 수 있습니다. */
+            /* 관리자면 마커를 끌어 위치를 옮길 수 있습니다 (SDK 드래그). */
             if (IS_ADMIN && site.siteId) {
-                enablePinDrag(el, overlay, road, site);
+                kakao.maps.event.addListener(marker, 'dragend', () => {
+                    if (drawMode || siteCreateMode) {
+                        marker.setPosition(toLatLng(site.lat, site.lng));
+                        return;
+                    }
+
+                    const pos = marker.getPosition();
+                    const lat = pos.getLat();
+                    const lng = pos.getLng();
+
+                    const prevLat = site.lat;
+                    const prevLng = site.lng;
+
+                    site.lat = lat;
+                    site.lng = lng;
+
+                    adminApi('/site/move', { siteId: site.siteId, lat: lat, lng: lng })
+                        .then(res => {
+                            if (res && res.ok) {
+                                showToast('"' + (site.name || site.code) + '" 위치를 저장했습니다');
+                            } else {
+                                showToast((res && res.error) || '위치 저장에 실패했습니다');
+                                site.lat = prevLat;
+                                site.lng = prevLng;
+                                marker.setPosition(toLatLng(prevLat, prevLng));
+                            }
+                        });
+                });
             }
-            site._el = el;
-            site._overlay = overlay;
-            return overlay;
+
+            site._marker = marker;
+            site._highlighted = false;
+            return marker;
         }
 
-        /** 마커 드래그 — 마우스/터치 모두 지원. */
-        function enablePinDrag(el, overlay, road, site) {
-            el.classList.add('is-draggable');
-            let dragging = false;
-            let moved = false;
+        /** 열려 있는 지점 마커를 강조합니다 (이전 강조는 해제). */
+        function highlightSiteMarker(road, site) {
+            ROADS.forEach(r => {
+                (r.sites || []).forEach(s => {
+                    if (!s._marker || !s._highlighted) return;
+                    if (site && s === site) return;
+                    try { s._marker.setImage(siteMarkerImage(r, s, false)); } catch (e) { /* 무시 */ }
+                    s._marker.setZIndex(200);
+                    s._highlighted = false;
+                });
+            });
 
-            const start = ev => {
-                if (drawMode || siteCreateMode) return;
-                dragging = true;
-                moved = false;
-                el.style.opacity = '0.75';
-                el.style.zIndex = 60;
-                if (ev.pointerId != null && el.setPointerCapture) {
-                    try { el.setPointerCapture(ev.pointerId); } catch (e) { /* 무시 */ }
-                }
-                ev.preventDefault();
-            };
-
-            const move = ev => {
-                if (!dragging) return;
-                moved = true;
-                const ll = pixelToLatLng(ev.clientX, ev.clientY);
-                overlay.setPosition(ll);
-                ev.preventDefault();
-            };
-
-            const end = ev => {
-                if (!dragging) return;
-                dragging = false;
-                el.style.opacity = '';
-                el.style.zIndex = '';
-
-                if (!moved) return;
-
-                const pos = overlay.getPosition();
-                const lat = pos.getLat();
-                const lng = pos.getLng();
-
-                site.lat = lat;
-                site.lng = lng;
-
-                adminApi('/site/move', { siteId: site.siteId, lat: lat, lng: lng })
-                    .then(res => {
-                        if (res && res.ok) {
-                            showToast(site.name + ' 위치를 저장했습니다');
-                        } else {
-                            showToast((res && res.error) || '위치 저장에 실패했습니다');
-                            overlay.setPosition(toLatLng(site.lat, site.lng));
-                        }
-                    });
-                if (ev && ev.preventDefault) ev.preventDefault();
-            };
-
-            el.addEventListener('pointerdown', start);
-            el.addEventListener('pointermove', move);
-            el.addEventListener('pointerup', end);
-            el.addEventListener('pointercancel', end);
+            if (!site || !road || !site._marker) return;
+            try { site._marker.setImage(siteMarkerImage(road, site, true)); } catch (e) { /* 무시 */ }
+            site._marker.setZIndex(320);
+            site._highlighted = true;
         }
+
 
         /** 전체 다시 그리기. */
         function renderRoads() {
@@ -993,6 +1003,7 @@
             renderSiteBody(road, site);
 
             panel.classList.remove('hidden');
+            highlightSiteMarker(road, site);
             map.setCenter(toLatLng(site.lat, site.lng));
             if (map.getLevel() > 5) map.setLevel(4);
         }
@@ -1000,6 +1011,7 @@
         function closeSitePanel() {
             const panel = $('site-panel');
             if (panel) panel.classList.add('hidden');
+            if (selectedSite) highlightSiteMarker(null, null);
             selectedSite = null;
         }
 
@@ -1454,13 +1466,16 @@
             draft.line.setPath(toPath(draft.points));
             draft.line.setOptions({ strokeColor: $('draw-color').value || '#1D4ED8' });
 
-            /* 점 마커 */
+            /* 점 마커 — 네이티브 Marker + offset 으로 중심 고정 */
             const idx = draft.points.length - 1;
-            const el = document.createElement('div');
-            el.className = 'draw-dot' + (idx === 0 ? ' is-first' : '');
-            const ov = makeOverlay(lat, lng, el, { zIndex: 130, clickable: false });
-            ov.setMap(map);
-            draft.markers.push(ov);
+            const dot = new kakao.maps.Marker({
+                position: toLatLng(lat, lng),
+                image: draftDotImage(idx === 0),
+                zIndex: 130,
+                clickable: false
+            });
+            dot.setMap(map);
+            draft.markers.push(dot);
 
             $('draw-count').textContent = draft.points.length + '점';
             const save = $('draw-save');
