@@ -200,6 +200,37 @@ b|김포~수서|G02,G03,G04,G05,G06,G08|B
 - 읽기 우선순위: `-DKAKAO_JS_KEY` / 환경변수 `KAKAO_JS_KEY` → **관리자 화면 저장값(DB)** → `$CATALINA_BASE/conf/network.properties` → classpath
 - 카카오 콘솔 → **플랫폼 → Web → 사이트 도메인**에 운영 도메인(`https://salzip.kr`)이 등록되어 있어야 지도가 뜹니다.
 
+### 🗺️ 지도 관리자 편집 (관리자 로그인 시)
+
+`/network` 화면은 **관리자로 로그인한 경우에만** 편집 도구가 켜집니다.
+비로그인 방문자는 기존과 똑같이 읽기 전용입니다.
+
+| 기능 | 조작 |
+|---|---|
+| 역 위치 변경 | 역 클릭 → [위치 편집] → 마커 끌기 / 지도 더블클릭 / 좌표 입력 → [저장] |
+| 역 이름 변경 | 역 클릭 → 관리자 편집 → 이름 입력 → [변경] |
+| 역 신규 생성 | 우측 상단 [지도 관리자] → 노선·삽입 위치 선택 → [지도를 클릭해 추가] → 지도 클릭 |
+| 역 삭제 | 역 클릭 → [이 역을 서버에서 삭제] (역 2개 미만이면 차단) |
+| 분기(합쳐짐) 역 지정 | 역 클릭 → 계통 체크박스에서 2개 이상 체크 (즉시 저장) |
+| 분기 계통 새로 만들기 | 역 클릭 → [↓ 뒤로 분기] / [↑ 앞으로 분기] |
+| 카카오 지도 Key 등록 | [지도 관리자] → 키 입력 → [키 저장] (DB `iw_site_config` 에 저장, 전 방문자 적용) |
+
+**API** (모두 `/admin/metro/map/*` — AdminAuthFilter + CsrfFilter 자동 적용)
+
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/admin/metro/map/lines` | 관리자용 노선 JSON (역 `sid`·계통 `rid`·`routeIds` 포함) |
+| POST | `/admin/metro/map/station/move` | `{stationId, lat, lng}` |
+| POST | `/admin/metro/map/station/rename` | `{stationId, name}` |
+| POST | `/admin/metro/map/station/create` | `{lineId, afterStationId, lat, lng, name}` |
+| POST | `/admin/metro/map/station/delete` | `{stationId}` |
+| POST | `/admin/metro/map/station/routes` | `{stationId, routeIds:"1,2"}` |
+| POST | `/admin/metro/map/branch` | `{lineId, stationId, side:"tail"\|"head"}` |
+| POST | `/admin/metro/map/kakao` | `{key}` 또는 `{mode:"clear"}` |
+
+지도 편집은 노선 전체를 다시 쓰지 않고 **역 1줄만 갱신**하므로 역 ID 가 유지되고
+계통(분기) 정의가 CASCADE 로 지워지지 않습니다.
+
 ### 🔑 전철노선보기 카카오 키 (별도 파일)
 
 `/network` 화면은 카카오 지도 SDK 를 쓰므로 **JavaScript 키**가 필요합니다.

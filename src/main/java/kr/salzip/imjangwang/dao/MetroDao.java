@@ -545,8 +545,242 @@ public class MetroDao {
     }
 
     // ------------------------------------------------------------------
+    //  지도 편집용 (역 1개 단위)
+    //
+    //  지도에서 역을 끌거나 이름을 바꾸면 노선 전체를 다시 쓰지 않고
+    //  그 역 한 줄만 고칩니다. 역 ID 가 유지되므로 계통(분기) 정의도
+    //  그대로 살아 있습니다.
+    // ------------------------------------------------------------------
+
+    /** 역 1개 조회. */
+    public MetroStation findStation(long stationId) {
+        String sql = "SELECT " + STATION_COLS + " FROM iw_metro_station s WHERE s.station_id = ?";
+        return Db.queryOne(sql, STATION_MAPPER, stationId);
+    }
+
+    /** 역 위치만 이동. */
+    public void moveStation(long stationId, double lat, double lng) {
+        Db.update("UPDATE iw_metro_station SET lat = ?, lng = ? WHERE station_id = ?",
+                lat, lng, stationId);
+    }
+
+    /** 역 이름만 변경 (표시명은 비워 두어 \"코드 이름\" 으로 다시 만들어지게 합니다). */
+    public void renameStation(long stationId, String name) {
+        Db.update("UPDATE iw_metro_station SET station_name = ?, display_name = NULL WHERE station_id = ?",
+                name, stationId);
+    }
+
+    /** 역 위치 설명 변경. */
+    public void updateStationArea(long stationId, String area) {
+        Db.update("UPDATE iw_metro_station SET area_desc = ? WHERE station_id = ?", area, stationId);
+    }
+
+    /**
+     * 역을 지정한 순서(position)에 새로 넣습니다.
+     *
+     * <p>뒤쪽 역의 sort_order 와 구간 제어점(segment_index)을 한 칸씩 밀고,
+     * 새 역이 끼어든 구간의 곡선은 지웁니다(직선으로 다시 그려집니다).</p>
+     *
+     * @param position 0부터 시작하는 역 순서
+     * @return 새 역 ID
+     */
+    public long insertStation(final long lineId, final int position, MetroStation st) {
+        final int p = Math.max(0, position);
+        final long[] holder = new long[1];
+
+        Db.inTransaction(new Db.TxWork() {
+            @Override
+            public void run(Connection con) throws SQLException {
+                exec(con, "UPDATE iw_metro_station SET sort_order = sort_order + 1 "
+                        + "WHERE line_id = ? AND sort_order >= ?", lineId, p);
+                exec(con, "UPDATE iw_metro_path_point SET segment_index = segment_index + 1 "
+                        + "WHERE line_id = ? AND segment_index >= ?", lineId, p);
+                if (p >= 1) {
+                    // 기존 구간(p-1)의 곡선은 새 역이 끼어들면서 의미가 없어집니다.
+                    exec(con, "DELETE FROM iw_metro_path_point WHERE line_id = ? AND segment_index = ?",
+                            lineId, p - 1);
+                }
+
+                holder[0] = insertReturningKey(con,
+                        "INSERT INTO iw_metro_station "
+                        + "(line_id, station_code, station_name, display_name, lat, lng, "
+                        + " is_transfer, is_future, area_desc, label_offset, sort_order) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        lineId, st.getStationCode(), st.getStationName(), st.getStationName(),
+                        st.getLat(), st.getLng(), st.isTransfer() ? 1 : 0, 0,
+                        nullToEmpty(st.getAreaDesc()), nullToEmpty(st.getLabelOffset()), p);
+            }
+        });
+
+        return holder[0];
+    }
+
+    /**
+     * 역 1개를 삭제하고 뒤쪽 순서를 당깁니다.
+     * 환승 정보·계통 소속은 FK CASCADE 로 함께 지워집니다.
+     */
+    public void deleteStation(final long stationId) {
+        final MetroStation st = findStation(stationId);
+        if (st == null) {
+            return;
+        }
+        final long lineId = st.getLineId();
+        final int p = Math.max(0, st.getSortOrder());
+
+        Db.inTransaction(new Db.TxWork() {
+            @Override
+            public void run(Connection con) throws SQLException {
+                exec(con, "DELETE FROM iw_metro_station WHERE station_id = ?", stationId);
+
+                exec(con, "UPDATE iw_metro_station SET sort_order = sort_order - 1 "
+                        + "WHERE line_id = ? AND sort_order > ?", lineId, p);
+
+                // 삭제된 역으로 들어오던 구간(p-1)과 나가던 구간(p)의 곡선을 지웁니다.
+                exec(con, "DELETE FROM iw_metro_path_point WHERE line_id = ? AND segment_index = ?",
+                        lineId, p);
+                if (p >= 1) {
+                    exec(con, "DELETE FROM iw_metro_path_point WHERE line_id = ? AND segment_index = ?",
+                            lineId, p - 1);
+                }
+                exec(con, "UPDATE iw_metro_path_point SET segment_index = segment_index - 1 "
+                        + "WHERE line_id = ? AND segment_index > ?", lineId, p);
+            }
+        });
+    }
+
+    /** 한 역이 속한 계통 ID 목록. */
+    public List<Long> findRouteIdsOfStation(long stationId) {
+        return Db.query("SELECT route_id FROM iw_metro_route_station WHERE station_id = ?",
+                new Db.RowMapper<Long>() {
+                    @Override
+                    public Long map(ResultSet rs) throws SQLException {
+                        return Long.valueOf(rs.getLong(1));
+                    }
+                }, stationId);
+    }
+
+    /**
+     * 한 역이 어느 운행 계통들에 속하는지를 통째로 바꿉니다.
+     *
+     * <p>여러 계통에 속하면 그 역이 <b>분기(합쳐짐) 역</b>이 됩니다.
+     * 계통 안에서의 순서는 노선의 역 순서(sort_order)를 그대로 따릅니다.</p>
+     *
+     * @param routeIds 이 역이 속해야 하는 계통 ID 목록 (없으면 전부 해제)
+     */
+    public void setStationRoutes(final long stationId, final List<Long> routeIds) {
+        final MetroStation st = findStation(stationId);
+        if (st == null) {
+            throw new IllegalArgumentException("역을 찾을 수 없습니다.");
+        }
+        final long lineId = st.getLineId();
+
+        Db.inTransaction(new Db.TxWork() {
+            @Override
+            public void run(Connection con) throws SQLException {
+                List<Long> keep = new ArrayList<Long>();
+                if (routeIds != null) {
+                    for (Long id : routeIds) {
+                        if (id != null && id.longValue() > 0L && !keep.contains(id)) {
+                            keep.add(id);
+                        }
+                    }
+                }
+
+                List<Long> current = new ArrayList<Long>();
+                try (PreparedStatement ps = con.prepareStatement(
+                        "SELECT route_id FROM iw_metro_route_station WHERE station_id = ?")) {
+                    ps.setLong(1, stationId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            current.add(Long.valueOf(rs.getLong(1)));
+                        }
+                    }
+                }
+
+                // 해제
+                for (Long id : current) {
+                    if (!keep.contains(id)) {
+                        exec(con, "DELETE FROM iw_metro_route_station WHERE route_id = ? AND station_id = ?",
+                                id, stationId);
+                        renumberRoute(con, id.longValue());
+                    }
+                }
+
+                // 추가 — 노선 역 순서를 기준으로 끼워 넣습니다.
+                for (Long id : keep) {
+                    if (current.contains(id)) {
+                        continue;
+                    }
+                    if (!routeBelongsToLine(con, id.longValue(), lineId)) {
+                        continue;
+                    }
+                    long pos = queryLongInTx(con,
+                            "SELECT COUNT(*) FROM iw_metro_route_station rs "
+                            + "JOIN iw_metro_station s ON s.station_id = rs.station_id "
+                            + "WHERE rs.route_id = ? AND s.sort_order < ?",
+                            id, st.getSortOrder());
+                    exec(con, "UPDATE iw_metro_route_station SET sort_order = sort_order + 1 "
+                            + "WHERE route_id = ? AND sort_order >= ?", id, pos);
+                    exec(con, "INSERT INTO iw_metro_route_station (route_id, station_id, sort_order) "
+                            + "VALUES (?,?,?)", id, stationId, pos);
+                    renumberRoute(con, id.longValue());
+                }
+            }
+        });
+    }
+
+    /** 계통 안의 역 순서를 0부터 다시 매깁니다. */
+    private static void renumberRoute(Connection con, long routeId) throws SQLException {
+        List<Long> ids = new ArrayList<Long>();
+        try (PreparedStatement ps = con.prepareStatement(
+                "SELECT station_id FROM iw_metro_route_station WHERE route_id = ? "
+                + "ORDER BY sort_order ASC, route_station_id ASC")) {
+            ps.setLong(1, routeId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ids.add(Long.valueOf(rs.getLong(1)));
+                }
+            }
+        }
+        for (int i = 0; i < ids.size(); i++) {
+            exec(con, "UPDATE iw_metro_route_station SET sort_order = ? "
+                    + "WHERE route_id = ? AND station_id = ?", i, routeId, ids.get(i));
+        }
+    }
+
+    /** 계통이 그 노선 소속인지. */
+    private static boolean routeBelongsToLine(Connection con, long routeId, long lineId)
+            throws SQLException {
+        return queryLongInTx(con,
+                "SELECT COUNT(*) FROM iw_metro_route WHERE route_id = ? AND line_id = ?",
+                routeId, lineId) > 0L;
+    }
+
+    /** 계통에 속한 역 수. */
+    public long countRouteStations(long routeId) {
+        return Db.queryLong("SELECT COUNT(*) FROM iw_metro_route_station WHERE route_id = ?", routeId);
+    }
+
+    /** 노선의 역 수. */
+    public long countStations(long lineId) {
+        return Db.queryLong("SELECT COUNT(*) FROM iw_metro_station WHERE line_id = ?", lineId);
+    }
+
+    // ------------------------------------------------------------------
     //  트랜잭션 헬퍼
     // ------------------------------------------------------------------
+
+    private static long queryLongInTx(Connection con, String sql, Object... params)
+            throws SQLException {
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            for (int i = 0; i < params.length; i++) {
+                ps.setObject(i + 1, params[i]);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        }
+    }
 
     private static void exec(Connection con, String sql, Object... params) throws SQLException {
         try (PreparedStatement ps = con.prepareStatement(sql)) {

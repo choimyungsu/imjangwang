@@ -1,5 +1,7 @@
 package kr.salzip.imjangwang.controller;
 
+import kr.salzip.imjangwang.model.Admin;
+import kr.salzip.imjangwang.util.CsrfUtil;
 import kr.salzip.imjangwang.util.NetworkConfig;
 
 import javax.servlet.ServletException;
@@ -7,6 +9,7 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -44,6 +47,8 @@ public class NetworkServlet extends HttpServlet {
 
     private static final String PH_KEY = "__IW_KAKAO_JS_KEY__";
     private static final String PH_CTX = "__IW_CTX__";
+    /** 관리자 여부 + CSRF 토큰 등 지도 편집용 정보 (JSON 한 덩어리). */
+    private static final String PH_ADMIN = "__IW_ADMIN_JSON__";
 
     /** 원본 HTML (한 번만 읽어 재사용). */
     private volatile String template;
@@ -91,7 +96,8 @@ public class NetworkServlet extends HttpServlet {
 
         String out = html
                 .replace(PH_CTX, ctx == null ? "" : ctx)
-                .replace(PH_KEY, jsStringEscape(key));
+                .replace(PH_KEY, jsStringEscape(key))
+                .replace(PH_ADMIN, adminPayload(req, ctx));
 
         byte[] bytes = out.getBytes(StandardCharsets.UTF_8);
 
@@ -107,6 +113,43 @@ public class NetworkServlet extends HttpServlet {
         OutputStream os = resp.getOutputStream();
         os.write(bytes);
         os.flush();
+    }
+
+    /**
+     * 지도 편집용 관리자 정보를 JSON 한 줄로 만듭니다.
+     *
+     * <p>{@code /network} 는 공개 화면이라 필터가 없습니다. 그래서 세션을 직접 보고
+     * 관리자일 때만 편집 UI 를 켤 수 있도록 <b>관리자 여부와 CSRF 토큰</b>을
+     * 화면에 심어 줍니다. 실제 저장은 {@code /admin/metro/map/*} 로 보내며,
+     * 그 경로는 AdminAuthFilter·CsrfFilter 가 다시 검증합니다.</p>
+     */
+    private static String adminPayload(HttpServletRequest req, String ctx) {
+        Admin admin = null;
+        try {
+            HttpSession session = req.getSession(false);
+            if (session != null) {
+                Object v = session.getAttribute("loginAdmin");
+                if (v instanceof Admin) {
+                    admin = (Admin) v;
+                }
+            }
+        } catch (RuntimeException ignore) {
+            // 세션이 없으면 비로그인으로 처리
+        }
+
+        StringBuilder sb = new StringBuilder(160);
+        sb.append('{');
+        sb.append("\"isAdmin\":").append(admin != null).append(',');
+        sb.append("\"base\":\"")
+                .append(jsStringEscape((ctx == null ? "" : ctx) + "/admin/metro/map")).append("\",");
+        sb.append("\"csrf\":\"")
+                .append(admin == null ? "" : jsStringEscape(CsrfUtil.token(req))).append("\",");
+        sb.append("\"name\":\"")
+                .append(admin == null ? "" : jsStringEscape(admin.getAdminName() == null
+                        ? admin.getLoginId() : admin.getAdminName()))
+                .append("\"");
+        sb.append('}');
+        return sb.toString();
     }
 
     /** 원본 HTML 을 지연 로딩합니다. */

@@ -91,9 +91,19 @@ public class MetroService {
     }
 
     private void appendLine(StringBuilder sb, MetroLine line) {
+        appendLine(sb, line, false);
+    }
+
+    /**
+     * 노선 1개를 JSON 으로 씁니다.
+     *
+     * @param withIds true 면 지도 편집에 필요한 DB 식별자(sid/rid)를 함께 넣습니다.
+     */
+    private void appendLine(StringBuilder sb, MetroLine line, final boolean withIds) {
         sb.append('{');
         field(sb, "id", line.getLineCode()).append(',');
         field(sb, "dbId", String.valueOf(line.getLineId())).append(',');
+        sb.append("\"active\":").append(line.isActive()).append(',');
         field(sb, "label", line.getLineName()).append(',');
         field(sb, "shortLabel", line.getShortNameOrName()).append(',');
         field(sb, "badge", line.getBadgeOrFirst()).append(',');
@@ -134,7 +144,7 @@ public class MetroService {
             if (i > 0) {
                 sb.append(',');
             }
-            appendStation(sb, line, stations.get(i), i);
+            appendStation(sb, line, stations.get(i), i, withIds);
         }
         sb.append("],");
 
@@ -163,7 +173,7 @@ public class MetroService {
         sb.append(']').append(',');
 
         // 운행 계통(분기) — 없으면 null. Y자 노선 지원.
-        appendRoutes(sb, line);
+        appendRoutes(sb, line, withIds);
 
         sb.append('}');
     }
@@ -177,6 +187,10 @@ public class MetroService {
      * 넘겨주고, 아니면 빈 배열을 주어 화면이 역 좌표만으로 곡선을 만듭니다.</p>
      */
     private void appendRoutes(StringBuilder sb, MetroLine line) {
+        appendRoutes(sb, line, false);
+    }
+
+    private void appendRoutes(StringBuilder sb, MetroLine line, boolean withIds) {
         List<MetroRoute> routes = line.getRoutes();
         if (routes == null || routes.isEmpty()) {
             sb.append("\"routes\":null");
@@ -191,6 +205,9 @@ public class MetroService {
                 sb.append(',');
             }
             sb.append('{');
+            if (withIds) {
+                sb.append("\"rid\":").append(r.getRouteId()).append(',');
+            }
             field(sb, "code", r.getRouteCode()).append(',');
             field(sb, "name", r.getNameOrCode()).append(',');
             field(sb, "badge", r.getBadge() == null ? "" : r.getBadge()).append(',');
@@ -228,8 +245,37 @@ public class MetroService {
     }
 
     private void appendStation(StringBuilder sb, MetroLine line, MetroStation st, int idx) {
+        appendStation(sb, line, st, idx, false);
+    }
+
+    private void appendStation(StringBuilder sb, MetroLine line, MetroStation st, int idx,
+                               boolean withIds) {
         sb.append('{');
         field(sb, "id", "s" + idx).append(',');
+        if (withIds) {
+            sb.append("\"sid\":").append(st.getStationId()).append(',');
+            // 이 역이 속한 계통 ID 목록 — 지도에서 분기(합쳐짐) 지정에 씁니다.
+            sb.append("\"routeIds\":[");
+            List<MetroRoute> allRoutes = line.getRoutes();
+            boolean firstRoute = true;
+            if (allRoutes != null) {
+                for (int k = 0; k < allRoutes.size(); k++) {
+                    MetroRoute r = allRoutes.get(k);
+                    List<MetroStation> owned = r.getStations();
+                    for (int m = 0; m < owned.size(); m++) {
+                        if (owned.get(m).getStationId() == st.getStationId()) {
+                            if (!firstRoute) {
+                                sb.append(',');
+                            }
+                            sb.append(r.getRouteId());
+                            firstRoute = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            sb.append("],");
+        }
         field(sb, "code", st.getStationCode()).append(',');
         field(sb, "name", st.getStationName()).append(',');
         field(sb, "displayName", st.getDisplayNameOrBuilt()).append(',');
@@ -319,6 +365,11 @@ public class MetroService {
 
     public MetroLine findById(long lineId) {
         return dao.findById(lineId);
+    }
+
+    /** 역 1개 조회 (지도 편집용). */
+    public MetroStation findStation(long stationId) {
+        return dao.findStation(stationId);
     }
 
     public long countAll() {
@@ -468,6 +519,355 @@ public class MetroService {
 
     private static String trim(String s) {
         return s == null ? "" : s.trim();
+    }
+
+    // ------------------------------------------------------------------
+    //  지도 편집 (관리자 · 역 단위)
+    // ------------------------------------------------------------------
+
+    /**
+     * 관리자 지도용 JSON.
+     *
+     * <p>공개 JSON 과 같은 구조에 <b>DB 식별자</b>를 더합니다.
+     * ({@code sid} = 역 ID, {@code rid} = 계통 ID) 지도에서 역을 끌거나
+     * 계통 소속을 바꿀 때 이 ID 로 서버에 저장합니다.</p>
+     */
+    public String adminLinesJson() {
+        List<MetroLine> lines = dao.findAll(true);
+
+        StringBuilder sb = new StringBuilder(8192);
+        sb.append("{\"lines\":[");
+
+        boolean first = true;
+        for (MetroLine line : lines) {
+            if (!first) {
+                sb.append(',');
+            }
+            first = false;
+            appendLine(sb, line, true);
+        }
+
+        sb.append("],\"total\":").append(lines.size());
+        sb.append(",\"center\":{\"lat\":").append(DEFAULT_CENTER_LAT)
+                .append(",\"lng\":").append(DEFAULT_CENTER_LNG).append("}}");
+        return sb.toString();
+    }
+
+    /** 역 위치 이동. */
+    public void moveStation(long stationId, double lat, double lng) {
+        checkLatLng(lat, lng);
+        if (stationId <= 0L) {
+            throw new IllegalArgumentException("역을 지정하세요.");
+        }
+        MetroStation st = dao.findStation(stationId);
+        if (st == null) {
+            throw new IllegalArgumentException("역을 찾을 수 없습니다.");
+        }
+        dao.moveStation(stationId, round6(lat), round6(lng));
+    }
+
+    /** 역 이름 변경. */
+    public MetroStation renameStation(long stationId, String name) {
+        String v = trim(name);
+        if (v.isEmpty()) {
+            throw new IllegalArgumentException("역 이름을 입력하세요.");
+        }
+        if (v.length() > 40) {
+            throw new IllegalArgumentException("역 이름은 40자 이내로 입력하세요.");
+        }
+        MetroStation st = dao.findStation(stationId);
+        if (st == null) {
+            throw new IllegalArgumentException("역을 찾을 수 없습니다.");
+        }
+        dao.renameStation(stationId, v);
+        st.setStationName(v);
+        st.setDisplayName(null);
+        return st;
+    }
+
+    /** 역 위치 설명 변경. */
+    public void setStationArea(long stationId, String area) {
+        dao.updateStationArea(stationId, trim(area));
+    }
+
+    /**
+     * 지도에서 찍은 좌표로 역을 새로 만듭니다.
+     *
+     * @param afterStationId {@code 0} 이면 맨 뒤에 붙이고, 값이 있으면 그 역 뒤에 끼워 넣습니다.
+     * @return 새 역 (stationId 채워짐)
+     */
+    public MetroStation createStation(long lineId, long afterStationId, double lat, double lng,
+                                      String name) {
+        checkLatLng(lat, lng);
+        MetroLine line = dao.findById(lineId);
+        if (line == null) {
+            throw new IllegalArgumentException("노선을 찾을 수 없습니다.");
+        }
+
+        List<MetroStation> sts = line.getStations();
+        int position = sts.size();
+
+        if (afterStationId > 0L) {
+            for (int i = 0; i < sts.size(); i++) {
+                if (sts.get(i).getStationId() == afterStationId) {
+                    position = i + 1;
+                    break;
+                }
+            }
+        }
+
+        String nm = trim(name);
+        if (nm.isEmpty()) {
+            nm = "새 역 " + (position + 1);
+        }
+        if (nm.length() > 40) {
+            nm = nm.substring(0, 40);
+        }
+
+        MetroStation st = new MetroStation();
+        st.setLineId(lineId);
+        st.setStationCode(nextStationCode(line));
+        st.setStationName(nm);
+        st.setDisplayName(nm);
+        st.setLat(round6(lat));
+        st.setLng(round6(lng));
+        st.setAreaDesc("");
+        st.setLabelOffset((position % 2 == 0) ? "-left-16 -top-2" : "left-7 -top-2");
+        st.setSortOrder(position);
+
+        long id = dao.insertStation(lineId, position, st);
+        st.setStationId(id);
+
+        // 계통이 정의된 노선이면, 새 역을 "이웃 역이 속한 계통"에 자동으로 넣어 줍니다.
+        // 그래야 분기 노선에서 역을 추가해도 선로가 끊기지 않습니다.
+        try {
+            List<Long> neighbourRoutes = neighbourRouteIds(sts, position);
+            if (!neighbourRoutes.isEmpty()) {
+                dao.setStationRoutes(id, neighbourRoutes);
+            }
+        } catch (RuntimeException ignore) {
+            // 08 스키마 미적용 환경에서는 계통 없이 동작
+        }
+
+        return st;
+    }
+
+    /** 새 역이 들어갈 자리의 이웃 역들이 속한 계통 ID(교집합 우선). */
+    private List<Long> neighbourRouteIds(List<MetroStation> stations, int position) {
+        List<Long> prev = null;
+        List<Long> next = null;
+        try {
+            if (position - 1 >= 0) {
+                prev = dao.findRouteIdsOfStation(stations.get(position - 1).getStationId());
+            }
+            if (position < stations.size()) {
+                next = dao.findRouteIdsOfStation(stations.get(position).getStationId());
+            }
+        } catch (RuntimeException e) {
+            return new ArrayList<Long>();
+        }
+
+        List<Long> out = new ArrayList<Long>();
+        if (prev != null && next != null) {
+            for (Long id : prev) {
+                if (next.contains(id)) {
+                    out.add(id);
+                }
+            }
+            if (!out.isEmpty()) {
+                return out;
+            }
+        }
+        if (prev != null && !prev.isEmpty()) {
+            return prev;
+        }
+        if (next != null && !next.isEmpty()) {
+            return next;
+        }
+        return out;
+    }
+
+    /** 이 노선에서 아직 쓰이지 않은 역 코드. (예: G01~G08 → G09) */
+    public String nextStationCode(MetroLine line) {
+        String prefix = "S";
+        int max = 0;
+        boolean any = false;
+
+        for (MetroStation s : line.getStations()) {
+            String code = trim(s.getStationCode());
+            if (code.isEmpty()) {
+                continue;
+            }
+            int i = 0;
+            while (i < code.length() && !Character.isDigit(code.charAt(i))) {
+                i++;
+            }
+            String p = code.substring(0, i);
+            if (p.isEmpty()) {
+                continue;
+            }
+            if (!any) {
+                prefix = p;
+                any = true;
+            }
+            if (p.equals(prefix) && i < code.length()) {
+                try {
+                    int n = Integer.parseInt(code.substring(i));
+                    if (n > max) {
+                        max = n;
+                    }
+                } catch (NumberFormatException ignore) {
+                    // 숫자가 아니면 건너뜁니다.
+                }
+            }
+        }
+
+        int next = max + 1;
+        String digits = next < 10 ? "0" + next : String.valueOf(next);
+        return prefix + digits;
+    }
+
+    /** 역 삭제 (최소 2역은 유지). */
+    public void deleteStation(long stationId) {
+        MetroStation st = dao.findStation(stationId);
+        if (st == null) {
+            throw new IllegalArgumentException("역을 찾을 수 없습니다.");
+        }
+        if (dao.countStations(st.getLineId()) <= 2L) {
+            throw new IllegalArgumentException("노선에는 역이 최소 2개 필요합니다. 역을 더 추가한 뒤 삭제하세요.");
+        }
+        dao.deleteStation(stationId);
+    }
+
+    /** 이 역이 속한 계통 ID 목록. */
+    public List<Long> stationRouteIds(long stationId) {
+        try {
+            return dao.findRouteIdsOfStation(stationId);
+        } catch (RuntimeException e) {
+            return new ArrayList<Long>();
+        }
+    }
+
+    /**
+     * 이 역이 어느 계통들에 속할지 지정합니다.
+     *
+     * <p>계통을 2개 이상 지정하면 그 역이 <b>분기(합쳐짐) 역</b>이 됩니다.</p>
+     */
+    public void setStationRoutes(long stationId, List<Long> routeIds) {
+        if (stationId <= 0L) {
+            throw new IllegalArgumentException("역을 지정하세요.");
+        }
+        MetroStation st = dao.findStation(stationId);
+        if (st == null) {
+            throw new IllegalArgumentException("역을 찾을 수 없습니다.");
+        }
+        if (routeIds != null && !routeIds.isEmpty() && dao.countStations(st.getLineId()) < 2L) {
+            throw new IllegalArgumentException("역이 2개 이상이어야 계통을 지정할 수 있습니다.");
+        }
+        dao.setStationRoutes(stationId, routeIds);
+    }
+
+    /**
+     * 분기 계통을 하나 더 만듭니다.
+     *
+     * <p>계통이 하나도 없는 노선이면 먼저 전체 역을 지나는 대표 계통을 만들고,
+     * 그다음 요청한 방향(앞/뒤)의 역들을 묶은 새 계통을 만듭니다.
+     * 새 계통은 지정한 역을 <b>공유</b>하므로 그 역이 분기(합쳐짐) 역이 됩니다.</p>
+     *
+     * @param side {@code "tail"} = 이 역부터 끝까지, {@code "head"} = 처음부터 이 역까지
+     * @return 만들어진 계통
+     */
+    public MetroRoute createBranchRoute(long lineId, long stationId, String side) {
+        MetroLine line = dao.findById(lineId);
+        if (line == null) {
+            throw new IllegalArgumentException("노선을 찾을 수 없습니다.");
+        }
+
+        List<MetroStation> all = line.getStations();
+        if (all.size() < 3) {
+            throw new IllegalArgumentException("분기를 만들려면 역이 3개 이상 필요합니다.");
+        }
+
+        int at = -1;
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).getStationId() == stationId) {
+                at = i;
+                break;
+            }
+        }
+        if (at < 0) {
+            throw new IllegalArgumentException("역을 찾을 수 없습니다.");
+        }
+
+        // 기존 계통 (없으면 전체 역으로 대표 계통을 먼저 만듭니다)
+        List<MetroRoute> routes = new ArrayList<MetroRoute>(line.getRoutes());
+        if (routes.isEmpty()) {
+            MetroRoute base = new MetroRoute();
+            base.setLineId(lineId);
+            base.setRouteCode("a");
+            base.setRouteName(all.get(0).getStationName() + "~" + all.get(all.size() - 1).getStationName());
+            base.setBadge("");
+            base.setSortOrder(0);
+            base.setPrimary(true);
+            base.setStations(new ArrayList<MetroStation>(all));
+            routes.add(base);
+        }
+
+        // 새 계통 코드: a, b, c …
+        String code = "a";
+        for (int i = 1; i <= 26; i++) {
+            String c = String.valueOf((char) ('a' + i - 1));
+            boolean used = false;
+            for (MetroRoute r : routes) {
+                if (c.equalsIgnoreCase(trim(r.getRouteCode()))) {
+                    used = true;
+                    break;
+                }
+            }
+            if (!used) {
+                code = c;
+                break;
+            }
+        }
+
+        List<MetroStation> picked = new ArrayList<MetroStation>();
+        if ("head".equalsIgnoreCase(side)) {
+            for (int i = 0; i <= at; i++) {
+                picked.add(all.get(i));
+            }
+        } else {
+            for (int i = at; i < all.size(); i++) {
+                picked.add(all.get(i));
+            }
+        }
+        if (picked.size() < 2) {
+            throw new IllegalArgumentException("분기 계통에는 역이 2개 이상 필요합니다.");
+        }
+
+        MetroRoute branch = new MetroRoute();
+        branch.setLineId(lineId);
+        branch.setRouteCode(code);
+        branch.setRouteName(picked.get(0).getStationName() + "~"
+                + picked.get(picked.size() - 1).getStationName());
+        branch.setBadge(code.toUpperCase());
+        branch.setSortOrder(routes.size());
+        branch.setPrimary(false);
+        branch.setStations(picked);
+        routes.add(branch);
+
+        dao.replaceRoutes(lineId, routes);
+        return branch;
+    }
+
+    private static void checkLatLng(double lat, double lng) {
+        if (Double.isNaN(lat) || Double.isNaN(lng)
+                || lat < -90d || lat > 90d || lng < -180d || lng > 180d) {
+            throw new IllegalArgumentException("위도(-90~90) / 경도(-180~180) 범위를 확인하세요.");
+        }
+    }
+
+    private static double round6(double v) {
+        return Math.round(v * 1e6) / 1e6;
     }
 
     // ------------------------------------------------------------------

@@ -406,6 +406,81 @@
         </div>
     </div>
 
+    <!-- ============================================================
+         관리자 지도 편집 (관리자로 로그인한 경우에만 표시)
+         ============================================================ -->
+    <button id="admin-fab" title="지도 관리자 도구"
+            class="hidden fixed right-3 top-[62px] md:top-[70px] z-[1460] items-center gap-1.5 px-3 py-2 rounded-xl text-white text-[11px] font-black shadow-xl border border-rose-700/60 active:scale-95 transition"
+            style="background:linear-gradient(180deg,#c81e28,#9f1239);">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+        <span>지도 관리자</span>
+    </button>
+
+    <div id="admin-panel" class="hidden fixed left-2 right-2 md:left-auto md:right-3 top-[104px] md:top-[110px] md:w-[330px] z-[1470] pointer-events-none">
+        <div class="pointer-events-auto rounded-2xl overflow-hidden shadow-2xl border-2 border-rose-700/70 bg-white max-h-[74vh] overflow-y-auto no-scrollbar">
+            <div class="flex items-center justify-between gap-2 px-3 py-2 text-white" style="background:linear-gradient(90deg,#9f1239,#b3121b);">
+                <div class="min-w-0">
+                    <div class="text-[11px] font-black tracking-wide">지도 관리자 도구</div>
+                    <div class="text-[9px] text-white/80 truncate">로그인: <span id="admin-who">-</span> · 변경 즉시 서버에 저장됩니다</div>
+                </div>
+                <button id="admin-close" title="닫기" class="shrink-0 w-6 h-6 rounded-md bg-white/20 hover:bg-white/35 text-white font-black text-[12px] leading-none transition">✕</button>
+            </div>
+
+            <div class="p-3 space-y-3">
+                <!-- 1. 카카오 지도 키 -->
+                <section class="rounded-xl border border-slate-200 overflow-hidden">
+                    <div class="px-2.5 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-1">
+                        <span class="text-[10.5px] font-black text-slate-700">카카오 지도 Key</span>
+                        <span id="admin-key-state" class="text-[9px] font-black px-1.5 py-0.5 rounded bg-slate-200 text-slate-500">확인 중</span>
+                    </div>
+                    <div class="p-2.5">
+                        <div id="admin-key-masked" class="text-[9.5px] font-mono text-slate-500 mb-1 break-all">-</div>
+                        <input id="admin-key-input" type="text" autocomplete="off" spellcheck="false"
+                               placeholder="JavaScript 키 (REST 키 아님)"
+                               class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[10.5px] font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-400">
+                        <div class="flex items-center gap-1.5 mt-1.5">
+                            <button id="admin-key-save" class="flex-1 px-2 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-[10.5px] font-black shadow transition">키 저장</button>
+                            <button id="admin-key-clear" class="px-2 py-1.5 rounded-lg bg-white hover:bg-rose-50 active:scale-95 border border-slate-300 text-slate-600 text-[10.5px] font-bold shadow-sm transition">삭제</button>
+                        </div>
+                        <div id="admin-key-hint" class="mt-1 text-[9px] leading-tight text-slate-400">
+                            저장하면 이 사이트의 모든 방문자에게 적용됩니다. 카카오 콘솔 → 플랫폼 키 → JavaScript SDK 도메인에 이 사이트 주소를 등록해야 지도가 뜹니다.
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. 역 신규 추가 -->
+                <section class="rounded-xl border border-slate-200 overflow-hidden">
+                    <div class="px-2.5 py-1.5 bg-slate-50 border-b border-slate-200">
+                        <span class="text-[10.5px] font-black text-slate-700">지도에서 역 신규 추가</span>
+                    </div>
+                    <div class="p-2.5 space-y-1.5">
+                        <label class="block">
+                            <span class="block text-[9.5px] font-bold text-slate-500 mb-0.5">노선</span>
+                            <select id="admin-line-select" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[10.5px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-400"></select>
+                        </label>
+                        <label class="block">
+                            <span class="block text-[9.5px] font-bold text-slate-500 mb-0.5">삽입 위치</span>
+                            <select id="admin-after-select" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[10.5px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-400"></select>
+                        </label>
+                        <button id="admin-add-mode" class="w-full px-2 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white text-[10.5px] font-black shadow transition">지도를 클릭해 이 위치에 추가</button>
+                        <div id="admin-add-hint" class="text-[9px] leading-tight text-slate-400">지도를 클릭한 자리에 새 역이 생깁니다. Esc 로 취소.</div>
+                    </div>
+                </section>
+
+                <!-- 3. 안내 -->
+                <section class="rounded-xl bg-rose-50 border border-rose-200 p-2.5">
+                    <div class="text-[10px] font-black text-rose-800 mb-1">역을 클릭하면 할 수 있는 일</div>
+                    <ul class="text-[9.5px] text-rose-900/85 leading-relaxed list-disc pl-3.5 space-y-0.5">
+                        <li>이름 변경 (입력 후 [변경])</li>
+                        <li>위치 편집 (마커 드래그 · 지도 더블클릭 · 좌표 입력)</li>
+                        <li>이 역 삭제</li>
+                        <li>분기(합쳐짐) 역 지정 — 여러 계통을 체크</li>
+                    </ul>
+                </section>
+            </div>
+        </div>
+    </div>
+
     <script>
         /* ============================================================
          * 0. 설정 — 카카오 JavaScript 키
@@ -416,6 +491,11 @@
          * ============================================================ */
         const KAKAO_APP_KEY = '__IW_KAKAO_JS_KEY__';   // 서버(network.properties)에서 주입됩니다
         const KAKAO_KEY_STORE = 'kakao_js_key_v1';
+
+        /* 관리자 세션 정보 — NetworkServlet 이 주입합니다.
+         * 로그인하지 않았으면 isAdmin=false 이고, 지도는 읽기 전용으로 동작합니다. */
+        const IW_ADMIN = __IW_ADMIN_JSON__;
+        const IS_ADMIN = !!(IW_ADMIN && IW_ADMIN.isAdmin);
 
         const LNG_SCALE = Math.cos(37.62 * Math.PI / 180);
 
@@ -791,6 +871,8 @@
                 id: cfg.id,
                 index,
                 isUser: !!cfg.isUser,
+                /* DB 노선 식별자 — 관리자 지도 편집에서 서버 저장에 씁니다. */
+                dbId: cfg.dbId || null,
                 /* 분기 노선: 같은 groupId 를 가진 계통들은 한 노선으로 묶여 표시/숨김됩니다. */
                 groupId: cfg.groupId || null,
                 routeCode: cfg.routeCode || null,
@@ -853,6 +935,11 @@
          * ============================================================ */
         const LINES = [];
         const LINE_BY_ID = {};
+
+        /* DB 노선 원본 — 관리자 지도 편집에서 계통(분기) 목록을 참조합니다.
+         * key: line.dbId (문자열), value: [{ rid, code, name, count }] */
+        const ROUTE_GROUPS = {};
+        const DB_LINE_BY_CODE = {};
 
         /* 노선 표시/숨김 (사용자가 선택한 노선만 보기) */
         const LINE_VIS_KEY = 'iw_metro_visible_v1';
@@ -1535,6 +1622,9 @@
                 });
             }
 
+            /* 관리자 전용 — 서버에 바로 저장합니다. */
+            if (IS_ADMIN) wireAdminCard(line, idx);
+
             if (isUser) {
                 // 카드가 하단 바에 가리지 않도록 위치한 역이 화면 아래면 살짝 올린다
                 const pt = containerPointOf(st.lat, st.lng);
@@ -1567,8 +1657,10 @@
 
                 <button data-card-edit="1" class="mt-2.5 w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-95 text-white text-[11px] font-black shadow transition">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
-                    위치 편집 (길게 누르기도 동일)
+                    ${IS_ADMIN ? '위치 편집 (끌기 · 더블클릭)' : '위치 편집 (길게 누르기도 동일)'}
                 </button>
+
+                ${IS_ADMIN ? adminStationControls(line, idx) : ''}
 
                 ${line.isUser ? `
                 <div class="grid grid-cols-2 gap-1.5 mt-2">
@@ -1585,7 +1677,306 @@
                     : `<p class="mt-1.5 text-[10px] text-amber-600 text-center leading-tight font-bold">역이 2개뿐이라 삭제할 수 없습니다 · 먼저 [역 추가]로 역을 늘리세요</p>`}
                 <button data-card-line-delete="1" class="mt-1.5 w-full px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 text-[10px] font-bold transition">이 노선 삭제</button>` : `
                 <p class="mt-1.5 text-[10px] text-slate-400 text-center leading-tight">기본 노선은 역 추가/삭제가 보호됩니다</p>`}
+
+                ${IS_ADMIN ? adminStationDanger(line, idx) : ''}
             `;
+        }
+
+        /* ------------------------------------------------------------
+         * 관리자 역 카드 컨트롤 (로그인한 경우에만)
+         * ------------------------------------------------------------ */
+        function adminStationControls(line, idx) {
+            const s = line.stations[idx];
+            const branchCount = (s.routeIds || []).length;
+            const mergeTag = branchCount >= 2
+                ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black">분기(합쳐짐) ${branchCount}계통</span>`
+                : (branchCount === 1
+                    ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[9px] font-bold">계통 1개</span>`
+                    : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 text-[9px] font-bold">계통 미지정</span>`);
+
+            return `
+                <div class="mt-2.5 rounded-xl border-2 border-rose-200 bg-rose-50/60 p-2">
+                    <div class="flex items-center justify-between gap-1 mb-1">
+                        <span class="text-[10px] font-black text-rose-800">관리자 편집</span>
+                        ${mergeTag}
+                    </div>
+
+                    <div class="text-[9.5px] font-bold text-slate-500 mb-0.5">역 이름</div>
+                    <div class="flex gap-1">
+                        <input data-admin-name="1" value="${escapeAttr(s.name)}" maxlength="40"
+                               class="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-400">
+                        <button data-admin-rename="1" class="px-2.5 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-[10.5px] font-black shrink-0 transition">변경</button>
+                    </div>
+
+                    <div class="text-[9.5px] font-bold text-slate-500 mt-1.5 mb-0.5">좌표 (${s.code})</div>
+                    <div class="text-[10px] font-mono font-bold text-slate-700" data-admin-coords="1">${Number(s.lat).toFixed(6)}, ${Number(s.lng).toFixed(6)}</div>
+
+                    <div class="text-[9.5px] font-bold text-slate-500 mt-1.5 mb-0.5">분기(합쳐짐) 역 지정</div>
+                    <div id="admin-route-box" class="rounded-lg bg-white border border-slate-200 p-1.5 space-y-0.5 max-h-[132px] overflow-y-auto">
+                        ${adminRouteChecks(line, idx)}
+                    </div>
+                    <div class="flex gap-1 mt-1.5">
+                        <button data-admin-branch="tail" title="이 역부터 끝까지를 새 계통으로 분리합니다"
+                                class="flex-1 px-1.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 active:scale-95 border border-slate-300 text-slate-700 text-[9.5px] font-black transition">↓ 뒤로 분기</button>
+                        <button data-admin-branch="head" title="처음부터 이 역까지를 새 계통으로 분리합니다"
+                                class="flex-1 px-1.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 active:scale-95 border border-slate-300 text-slate-700 text-[9.5px] font-black transition">↑ 앞으로 분기</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        /** 이 역이 속할 계통 체크박스. 계통이 없으면 안내문. */
+        function adminRouteChecks(line, idx) {
+            const s = line.stations[idx];
+            const dbId = String(line.dbId || '');
+            const groups = ROUTE_GROUPS[dbId] || [];
+
+            if (!groups.length) {
+                return `<div class="text-[9px] text-slate-400 leading-tight px-0.5 py-0.5">
+                    이 노선에는 아직 분기 계통이 없습니다. 아래 [↓ 뒤로 분기]를 누르면 계통이 만들어집니다.</div>`;
+            }
+
+            const mine = (s.routeIds || []).map(Number);
+            return groups.map(g => `
+                <label class="flex items-center gap-1.5 px-0.5 py-0.5 rounded hover:bg-slate-50 cursor-pointer">
+                    <input type="checkbox" data-admin-route="${g.rid}" ${mine.indexOf(Number(g.rid)) >= 0 ? 'checked' : ''}
+                           class="w-3 h-3 accent-rose-600">
+                    <span class="text-[9.5px] font-bold text-slate-700 truncate">${escapeHtml(g.code)} · ${escapeHtml(g.name)}</span>
+                    <span class="ml-auto text-[8.5px] text-slate-400 shrink-0">${g.count}역</span>
+                </label>
+            `).join('');
+        }
+
+        function adminStationDanger(line, idx) {
+            const canDelete = line.stations.length > 2;
+            return `
+                <div class="mt-1.5">
+                    ${canDelete
+                        ? `<button data-admin-delete="1" class="w-full px-2 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-600 active:scale-95 text-white text-[10px] font-black shadow transition">이 역을 서버에서 삭제</button>`
+                        : `<button disabled class="w-full px-2 py-1.5 rounded-lg bg-slate-200 text-slate-400 text-[10px] font-black cursor-not-allowed">역이 2개뿐이라 삭제 불가</button>`}
+                </div>
+            `;
+        }
+
+        /* ------------------------------------------------------------
+         * 관리자 카드 이벤트 배선 — 모든 변경은 서버에 즉시 저장됩니다.
+         * ------------------------------------------------------------ */
+        function wireAdminCard(line, idx) {
+            const s = line.stations[idx];
+
+            // 이름 변경
+            const nameBtn = stationCardBodyEl.querySelector('[data-admin-rename="1"]');
+            const nameInput = stationCardBodyEl.querySelector('[data-admin-name="1"]');
+            if (nameBtn && nameInput) {
+                const apply = () => {
+                    const v = (nameInput.value || '').trim();
+                    if (!v) { showToast('역 이름을 입력하세요'); return; }
+                    nameBtn.disabled = true;
+                    adminApi('/station/rename', { stationId: s.sid, name: v }).then(res => {
+                        nameBtn.disabled = false;
+                        if (!res.ok) { showToast(res.error || '이름 변경 실패'); return; }
+                        adminReload('역 이름을 "' + v + '"(으)로 저장했습니다');
+                    });
+                };
+                nameBtn.addEventListener('click', ev => { ev.preventDefault(); apply(); });
+                nameInput.addEventListener('keydown', ev => {
+                    if (ev.key === 'Enter') { ev.preventDefault(); apply(); }
+                });
+            }
+
+            // 계통(분기) 체크 → 변경 시 즉시 저장
+            stationCardBodyEl.querySelectorAll('[data-admin-route]').forEach(box => {
+                box.addEventListener('change', () => {
+                    const ids = [];
+                    stationCardBodyEl.querySelectorAll('[data-admin-route]').forEach(b => {
+                        if (b.checked) ids.push(Number(b.dataset.adminRoute));
+                    });
+                    adminApi('/station/routes', { stationId: s.sid, routeIds: ids.join(',') })
+                        .then(res => {
+                            if (!res.ok) { showToast(res.error || '계통 지정 실패'); return; }
+                            adminReload(res.merge
+                                ? '이 역을 분기(합쳐짐) 역으로 저장했습니다 (' + ids.length + '계통)'
+                                : '계통 소속을 저장했습니다 (' + ids.length + '계통)');
+                        });
+                });
+            });
+
+            // 분기 계통 새로 만들기
+            stationCardBodyEl.querySelectorAll('[data-admin-branch]').forEach(btn => {
+                btn.addEventListener('click', ev => {
+                    ev.preventDefault();
+                    const side = btn.dataset.adminBranch;
+                    btn.disabled = true;
+                    adminApi('/branch', { lineId: line.dbId, stationId: s.sid, side: side })
+                        .then(res => {
+                            btn.disabled = false;
+                            if (!res.ok) { showToast(res.error || '분기 생성 실패'); return; }
+                            adminReload('분기 계통 "' + res.name + '" 을(를) 만들었습니다');
+                        });
+                });
+            });
+
+            // 서버에서 역 삭제
+            const delBtn = stationCardBodyEl.querySelector('[data-admin-delete="1"]');
+            if (delBtn) {
+                delBtn.addEventListener('click', ev => {
+                    ev.preventDefault();
+                    if (!window.confirm(s.code + ' ' + s.name + ' 역을 DB 에서 삭제할까요?\n이 작업은 되돌릴 수 없습니다.')) return;
+                    delBtn.disabled = true;
+                    adminApi('/station/delete', { stationId: s.sid }).then(res => {
+                        if (!res.ok) { delBtn.disabled = false; showToast(res.error || '삭제 실패'); return; }
+                        adminReload(s.name + ' 역을 삭제했습니다');
+                    });
+                });
+            }
+        }
+
+        /* ============================================================
+         * 관리자 지도 패널 초기화
+         * ============================================================ */
+        let adminAddMode = false;
+        let adminAddLineId = 0;
+        let adminAddAfterId = 0;
+
+        function adminPanelEl() { return document.getElementById('admin-panel'); }
+        function adminFabEl() { return document.getElementById('admin-fab'); }
+
+        function toggleAdminPanel(show) {
+            const panel = adminPanelEl();
+            if (!panel) return;
+            const on = show == null ? panel.classList.contains('hidden') : show;
+            panel.classList.toggle('hidden', !on);
+        }
+
+        function adminSelectedLine() {
+            const sel = document.getElementById('admin-line-select');
+            const code = sel ? sel.value : '';
+            return DB_LINE_BY_CODE[code] || null;
+        }
+
+        function refreshAdminLineSelect() {
+            const sel = document.getElementById('admin-line-select');
+            if (!sel) return;
+            const codes = Object.keys(DB_LINE_BY_CODE);
+            sel.innerHTML = codes.map(c => {
+                const cfg = DB_LINE_BY_CODE[c];
+                return `<option value="${escapeAttr(c)}">${escapeHtml(cfg.shortLabel || cfg.label || c)}</option>`;
+            }).join('');
+            if (codes.length) sel.value = codes[0];
+            refreshAdminAfterSelect();
+        }
+
+        function refreshAdminAfterSelect() {
+            const sel = document.getElementById('admin-after-select');
+            if (!sel) return;
+            const cfg = adminSelectedLine();
+            const sts = cfg && Array.isArray(cfg.stations) ? cfg.stations : [];
+            sel.innerHTML = `<option value="0">맨 뒤에 추가</option>` + sts.map(st =>
+                `<option value="${st.sid || 0}">${escapeHtml((st.code || '') + ' ' + (st.name || ''))} 뒤에 추가</option>`
+            ).join('');
+        }
+
+        function setAdminAddHint(msg, type) {
+            const el = document.getElementById('admin-add-hint');
+            if (!el) return;
+            el.textContent = msg;
+            el.className = 'text-[9px] leading-tight '
+                + (type === 'warn' ? 'text-rose-600' : (type === 'ok' ? 'text-emerald-600' : 'text-slate-400'));
+        }
+
+        function startAdminAddMode() {
+            const cfg = adminSelectedLine();
+            if (!cfg) { setAdminAddHint('노선을 먼저 선택하세요', 'warn'); return; }
+            const afterSel = document.getElementById('admin-after-select');
+            adminAddLineId = Number(cfg.dbId || 0);
+            adminAddAfterId = Number(afterSel ? afterSel.value : 0) || 0;
+            adminAddMode = true;
+            closeStationCard();
+            if (editing) exitEditMode();
+            setAdminAddHint('지도를 클릭하면 새 역이 생깁니다 · Esc 로 취소', 'ok');
+            showToast('지도를 클릭해 새 역을 추가하세요');
+        }
+
+        function cancelAdminAddMode(silent) {
+            if (!adminAddMode) return;
+            adminAddMode = false;
+            setAdminAddHint('지도를 클릭한 자리에 새 역이 생깁니다. Esc 로 취소.', 'info');
+            if (!silent) showToast('역 추가를 취소했습니다');
+        }
+
+        function commitAdminAdd(lat, lng) {
+            if (!adminAddLineId) return;
+            const name = window.prompt('새 역 이름을 입력하세요', '새 역');
+            if (name == null) { cancelAdminAddMode(true); return; }
+            cancelAdminAddMode(true);
+            adminApi('/station/create', {
+                lineId: adminAddLineId,
+                afterStationId: adminAddAfterId,
+                lat: lat, lng: lng, name: name
+            }).then(res => {
+                if (!res.ok) { showToast(res.error || '역 생성 실패'); setAdminAddHint(res.error || '실패', 'warn'); return; }
+                adminReload(res.code + ' ' + res.name + ' 역을 추가했습니다');
+            });
+        }
+
+        function refreshAdminKeyState() {
+            const state = document.getElementById('admin-key-state');
+            const masked = document.getElementById('admin-key-masked');
+            const input = document.getElementById('admin-key-input');
+            if (!state) return;
+            const key = (KAKAO_APP_KEY || '').trim();
+            if (key) {
+                state.textContent = '등록됨';
+                state.className = 'text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700';
+                if (masked) masked.textContent = key.slice(0, 4) + '****' + key.slice(-4) + ' · ' + key.length + '자';
+            } else {
+                state.textContent = '없음';
+                state.className = 'text-[9px] font-black px-1.5 py-0.5 rounded bg-rose-100 text-rose-700';
+                if (masked) masked.textContent = '서버에 저장된 키가 없습니다';
+            }
+            if (input) input.value = '';
+        }
+
+        function initAdminUi() {
+            const fab = adminFabEl();
+            const panel = adminPanelEl();
+            if (!IS_ADMIN || !fab || !panel) return;
+
+            fab.classList.remove('hidden');
+            fab.classList.add('flex');
+            const who = document.getElementById('admin-who');
+            if (who) who.textContent = IW_ADMIN.name || 'admin';
+
+            fab.addEventListener('click', () => toggleAdminPanel());
+            document.getElementById('admin-close').addEventListener('click', () => toggleAdminPanel(false));
+
+            refreshAdminLineSelect();
+            const lineSel = document.getElementById('admin-line-select');
+            if (lineSel) lineSel.addEventListener('change', refreshAdminAfterSelect);
+
+            document.getElementById('admin-add-mode').addEventListener('click', startAdminAddMode);
+
+            refreshAdminKeyState();
+
+            document.getElementById('admin-key-save').addEventListener('click', () => {
+                const input = document.getElementById('admin-key-input');
+                const key = (input ? input.value : '').trim();
+                if (!key) { showToast('JavaScript 키를 입력하세요'); return; }
+                adminApi('/kakao', { key: key }).then(res => {
+                    if (!res.ok) { showToast(res.error || '키 저장 실패'); return; }
+                    showToast('카카오 키를 저장했습니다 · 지도를 다시 불러옵니다');
+                    setTimeout(() => window.location.reload(), 500);
+                });
+            });
+
+            document.getElementById('admin-key-clear').addEventListener('click', () => {
+                if (!window.confirm('저장된 카카오 지도 키를 삭제할까요?')) return;
+                adminApi('/kakao', { mode: 'clear' }).then(res => {
+                    if (!res.ok) { showToast(res.error || '삭제 실패'); return; }
+                    showToast('카카오 키를 삭제했습니다');
+                    setTimeout(() => window.location.reload(), 480);
+                });
+            });
         }
 
         /* ============================================================
@@ -1682,6 +2073,19 @@
             if (save) {
                 const ok = persistLine(line);
                 if (line.isUser) saveUserLineMeta(line);
+                /* 관리자 + DB 노선이면 서버에도 저장합니다. */
+                if (IS_ADMIN && line.dbId && line.stations[idx] && line.stations[idx].sid) {
+                    const sid = line.stations[idx].sid;
+                    adminApi('/station/move', { stationId: sid, lat: lat, lng: lng })
+                        .then(res => {
+                            if (!res.ok) { showToast(res.error || '서버 저장 실패'); return; }
+                            if (stationCardState && stationCardState.line === line
+                                && stationCardState.idx === idx) {
+                                const el = stationCardBodyEl.querySelector('[data-admin-coords="1"]');
+                                if (el) el.textContent = Number(lat).toFixed(6) + ', ' + Number(lng).toFixed(6);
+                            }
+                        });
+                }
                 if (!ok) showEditorHint('브라우저 저장이 차단되어 이번 세션에만 적용됩니다', 'warn');
             }
             return true;
@@ -1965,15 +2369,66 @@
             });
         }
 
-        /* ---------- DB 노선 로딩 ---------- */
-        function loadMetroLines() {
+        /* ============================================================
+         * 관리자 지도 편집 — 서버 통신 / 계통 정보 보관
+         *   저장은 전부 /admin/metro/map/* 로 보냅니다.
+         *   그 경로는 AdminAuthFilter(관리자 세션) + CsrfFilter 가 검증합니다.
+         * ============================================================ */
+        function rememberRouteGroups(cfg) {
+            if (!cfg || !cfg.dbId) return;
+            DB_LINE_BY_CODE[cfg.id] = cfg;
+            const groups = [];
+            if (Array.isArray(cfg.routes)) {
+                cfg.routes.forEach(r => {
+                    groups.push({
+                        rid: r.rid,
+                        code: r.code || '',
+                        name: r.name || r.code || '',
+                        count: Array.isArray(r.stations) ? r.stations.length : 0
+                    });
+                });
+            }
+            ROUTE_GROUPS[String(cfg.dbId)] = groups;
+        }
+
+        /** 관리자 API 호출 (JSON + CSRF). 실패하면 { ok:false, error } 를 돌려줍니다. */
+        function adminApi(path, payload) {
+            if (!IS_ADMIN) return Promise.resolve({ ok: false, error: '관리자 로그인이 필요합니다' });
+            const body = Object.assign({}, payload || {});
+            body._csrf = IW_ADMIN.csrf;
+
+            return fetch(IW_ADMIN.base + path, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json; charset=UTF-8',
+                    'X-CSRF-Token': IW_ADMIN.csrf
+                },
+                body: JSON.stringify(body)
+            }).then(r => r.json()).catch(err => ({ ok: false, error: '서버 연결 실패: ' + err }));
+        }
+
+        /** 서버 변경 후 화면을 다시 그립니다 (가장 단순하고 확실한 방법). */
+        function adminReload(msg) {
+            if (msg) showToast(msg);
+            setTimeout(() => window.location.reload(), 420);
+        }
+
+        /* ---------- DB 노선 로딩 ---------- */        function loadMetroLines() {
             const ctx = '__IW_CTX__';
-            return fetch(ctx + '/api/metro/lines', { credentials: 'same-origin' })
+            /* 관리자로 로그인했으면 역 ID·계통 ID 가 들어 있는 관리자 API 를 씁니다. */
+            const url = IS_ADMIN
+                ? (IW_ADMIN.base + '/lines')
+                : (ctx + '/api/metro/lines');
+
+            return fetch(url, { credentials: 'same-origin' })
                 .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
                 .then(data => {
                     const list = (data && Array.isArray(data.lines)) ? data.lines : [];
                     if (!list.length) throw new Error('등록된 노선이 없습니다');
                     list.forEach(cfg => {
+                        /* 관리자 지도 편집용 — 노선별 계통 목록을 보관합니다. */
+                        rememberRouteGroups(cfg);
                         expandLineCfg(cfg).forEach(sub => {
                             try { registerLine(sub); }
                             catch (err) { console.warn('[metro] 노선 등록 실패', sub && sub.id, err); }
@@ -2967,6 +3422,16 @@
                 .replace(/"/g, '&quot;');
         }
 
+        /** value="..." 안에 넣을 때 쓰는 이스케이프. */
+        function escapeAttr(str) {
+            return String(str == null ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         // 카카오에 등록되어야 하는 도메인 (경로 제외)
         function requiredDomain() {
             if (location.protocol === 'file:') return 'file:// (등록 불가 — 웹 서버 필요)';
@@ -3219,6 +3684,7 @@
                 const lng = ll.getLng();
 
                 if (pendingAppend) { commitAppend(lat, lng); return; }
+                if (adminAddMode) { commitAdminAdd(lat, lng); return; }
                 if (!drawMode) { closeStationCard(); return; }
 
                 const snapped = findNearbyStation(lat, lng, 20);
@@ -3255,6 +3721,8 @@
                     if (first.coords && first.coords.length > 1) fitToCoords(first.coords, 8);
                 }
                 applyAllVisibility();
+                /* 관리자 지도 도구 (로그인한 경우에만 표시됩니다) */
+                try { initAdminUi(); } catch (err) { console.warn('[admin] 패널 초기화 실패', err); }
             });
 
             lastFrameTime = performance.now();
@@ -3469,6 +3937,7 @@
             if (ev.key !== 'Escape') return;
             if (!keyGateEl.classList.contains('hidden')) return;
             if (pendingAppend) { ev.preventDefault(); cancelAppendMode(false); return; }
+            if (adminAddMode) { ev.preventDefault(); cancelAdminAddMode(false); return; }
             if (editing) { ev.preventDefault(); exitEditMode(); return; }
             if (drawMode) { ev.preventDefault(); exitDrawMode(false); return; }
             if (stationCardState) { ev.preventDefault(); closeStationCard(); }
