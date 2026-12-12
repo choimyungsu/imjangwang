@@ -1,0 +1,1972 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>도로보기 · 임장왕</title>
+
+    <link rel="icon" href="__IW_CTX__/assets/icons/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="__IW_CTX__/assets/icons/favicon.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="__IW_CTX__/assets/icons/favicon-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="__IW_CTX__/assets/icons/favicon-180.png">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            overflow: hidden;
+            background-color: #0f172a;
+        }
+
+        #map {
+            width: 100%; height: 100%;
+            z-index: 1;
+            background-color: #e8eef3;
+            visibility: hidden;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.18), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+        }
+
+        .glass-dark {
+            background: rgba(15, 23, 42, 0.92);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.4);
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* ---------- 도로 탭 ---------- */
+        .road-chip {
+            transition: all .15s ease;
+            border: 1px solid transparent;
+            white-space: nowrap;
+        }
+        .road-chip:active { transform: scale(.96); }
+        .road-chip.is-on {
+            border-color: rgba(255, 255, 255, .85);
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, .28) inset;
+        }
+
+        /* ---------- 사진 지점 마커 ---------- */
+        .site-pin {
+            position: relative;
+            cursor: pointer;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            transform: translate(-50%, -100%);
+        }
+        .site-pin .pin-body {
+            width: 34px; height: 34px; border-radius: 50% 50% 50% 6px;
+            transform: rotate(-45deg);
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, .45);
+            border: 2.5px solid #fff;
+        }
+        .site-pin .pin-body > span {
+            transform: rotate(45deg);
+            font-size: 10px; font-weight: 900; color: #fff; letter-spacing: -.3px;
+        }
+        .site-pin .pin-count {
+            position: absolute; top: -7px; right: -9px;
+            min-width: 17px; height: 17px; padding: 0 4px;
+            border-radius: 999px; background: #f59e0b; color: #1f2937;
+            font-size: 9px; font-weight: 900; line-height: 17px; text-align: center;
+            border: 1.5px solid #fff;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+        }
+        .site-pin:hover .pin-body { filter: brightness(1.12); }
+        .site-pin.is-active .pin-body { box-shadow: 0 0 0 4px rgba(245, 158, 11, .55), 0 3px 10px rgba(15,23,42,.5); }
+        .site-pin.is-draggable { cursor: grab; }
+        .site-pin.is-draggable:active { cursor: grabbing; }
+
+        /* ---------- 그리기 점 ---------- */
+        .draw-dot {
+            width: 16px; height: 16px; border-radius: 50%;
+            background: #fff; border: 3px solid #1d4ed8;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, .4);
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+        .draw-dot.is-first { border-color: #059669; }
+        .draw-dot.is-last  { background: #1d4ed8; border-color: #fff; }
+
+        /* ---------- 사진 뷰어 (라이트박스) ---------- */
+        #photo-modal {
+            background: #05070a;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #photo-modal .pm-stage {
+            touch-action: pan-y pinch-zoom;
+        }
+        #photo-modal .pm-img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+        #photo-modal .pm-nav {
+            width: 46px; height: 46px;
+            min-width: 46px; min-height: 46px;
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, .14);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, .22);
+            transition: background .15s ease, transform .15s ease;
+        }
+        #photo-modal .pm-nav:active { transform: scale(.92); background: rgba(255,255,255,.26); }
+        #photo-modal .pm-nav:disabled { opacity: .25; }
+        @media (min-width: 768px) {
+            #photo-modal .pm-nav { width: 54px; height: 54px; min-width: 54px; min-height: 54px; }
+        }
+        .pm-thumb {
+            position: relative;
+            overflow: hidden;
+            border-radius: 10px;
+            background: #e5e7eb;
+            aspect-ratio: 1 / 1;
+            border: 2px solid transparent;
+            transition: border-color .15s ease, transform .15s ease;
+        }
+        .pm-thumb:active { transform: scale(.96); }
+        .pm-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .pm-thumb .pm-thumb-cap {
+            position: absolute; left: 0; right: 0; bottom: 0;
+            padding: 10px 5px 3px;
+            font-size: 9px; font-weight: 700; color: #fff;
+            background: linear-gradient(to top, rgba(0,0,0,.72), rgba(0,0,0,0));
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+
+        /* ---------- 권한별 숨김 ---------- */
+        html.iw-guest #btn-draw-road,
+        html.iw-guest #btn-add-site,
+        html.iw-guest #road-draw-bar,
+        html.iw-guest #site-create-bar,
+        html.iw-guest .admin-only { display: none !important; }
+
+        /* 모바일 "지도만 보기" */
+        html.iw-maponly #top-dock,
+        html.iw-maponly #bottom-dock,
+        html.iw-maponly #road-info-panel,
+        html.iw-maponly #site-panel,
+        html.iw-maponly #road-draw-bar,
+        html.iw-maponly #site-create-bar,
+        html.iw-maponly #toast { display: none !important; }
+        #maponly-restore { display: none; }
+        html.iw-maponly #maponly-restore { display: flex; }
+
+        /* 패널 내부 스크롤 */
+        #site-panel { max-height: calc(100dvh - 150px); }
+        #road-info-panel { max-height: calc(100dvh - 150px); }
+
+        .safe-b { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+
+        /* 카카오 저작권 문구 축소 */
+        .kakao-attribution { font-size: 9px !important; }
+
+        @media (max-width: 767px) {
+            #dash-roads { max-height: 20vh; }
+        }
+    </style>
+
+    <!-- 권한 판별: 관리자가 아니면 편집 UI를 처음부터 숨깁니다. -->
+    <script>
+        (function () {
+            var who = __IW_ADMIN_JSON__;
+            var isAdmin = !!(who && who.isAdmin);
+            if (!isAdmin) {
+                document.documentElement.classList.add('iw-guest');
+            }
+            window.__IW_IS_ADMIN__ = isAdmin;
+        })();
+    </script>
+</head>
+<body class="relative select-none">
+
+    <!-- 카카오 지도 -->
+    <div id="map"></div>
+
+    <!-- 상단: 제목 + 도로 목록 -->
+    <div id="top-dock" class="fixed top-2 left-2 right-2 md:top-3 md:left-3 md:right-3 z-[1000] flex flex-col md:flex-row items-stretch md:items-start justify-between gap-2 pointer-events-none">
+
+        <div class="glass-dark text-white rounded-2xl p-2.5 md:p-3 pointer-events-auto w-full md:max-w-[340px] shadow-2xl">
+            <div class="flex items-center gap-2 border-b border-slate-700/80 pb-1.5 mb-1.5">
+                <div class="shrink-0 w-8 h-8 rounded-xl bg-[#b3121b] flex items-center justify-center text-white font-black text-[13px]">道</div>
+                <div class="min-w-0 flex-1">
+                    <h1 class="text-[13px] font-black tracking-tight text-white leading-tight">도로보기</h1>
+                    <p class="text-[10px] text-slate-400 truncate">공사 도로 위치 · 기간대별 현장 사진</p>
+                </div>
+                <a href="__IW_CTX__/" class="shrink-0 text-[10px] font-bold text-cyan-300 hover:text-cyan-200 transition">← 임장왕</a>
+            </div>
+
+            <div id="dash-roads" class="grid grid-cols-1 gap-1 max-h-[30vh] md:max-h-[46vh] overflow-y-auto no-scrollbar pr-0.5">
+                <div class="text-[10px] text-slate-400 px-1 py-2">도로 정보를 불러오는 중…</div>
+            </div>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-2 pointer-events-auto flex flex-wrap items-center justify-between md:justify-end gap-1.5 self-stretch md:self-auto">
+            <button id="btn-draw-road" title="지도를 클릭해 새 도로 노선을 그립니다"
+                    class="flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-800 border border-slate-300 font-bold text-xs shadow-sm transition">
+                <svg class="w-4 h-4 text-[#1d4ed8]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 18c4 0 4-6 8-6s4 6 8 6"/></svg>
+                <span>도로 그리기</span>
+            </button>
+
+            <button id="btn-add-site" title="선택한 도로에 사진 지점을 추가합니다"
+                    class="flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-800 border border-slate-200 font-bold text-xs shadow-sm transition">
+                <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-5.5 7-11a7 7 0 10-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.4"/></svg>
+                <span>사진 지점</span>
+            </button>
+
+            <button id="btn-fit-bounds" title="전체 도로 한눈에 보기"
+                    class="p-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 shadow-sm transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+            </button>
+
+            <button id="btn-maponly" title="패널을 숨기고 지도만 크게 보기"
+                    class="p-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 shadow-sm transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V5a1 1 0 011-1h4M20 9V5a1 1 0 00-1-1h-4M4 15v4a1 1 0 001 1h4M20 15v4a1 1 0 01-1 1h-4"/></svg>
+            </button>
+
+            <div class="flex items-center bg-slate-200/85 rounded-xl p-0.5 text-[11px] font-bold text-slate-700" title="카카오 지도 종류">
+                <button data-mapstyle="standard" class="mapstyle-btn px-2 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition">일반</button>
+                <button data-mapstyle="skyview" class="mapstyle-btn px-2 py-1.5 rounded-lg hover:text-slate-900 transition">스카이뷰</button>
+                <button data-mapstyle="hybrid" class="mapstyle-btn px-2 py-1.5 rounded-lg hover:text-slate-900 transition">항공</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 카카오 키 입력 게이트 -->
+    <div id="key-gate" class="fixed inset-0 z-[3000] hidden items-center justify-center p-3" style="background:rgba(15,23,42,0.88); backdrop-filter:blur(6px);">
+        <div class="glass-panel rounded-2xl p-4 w-full max-w-md shadow-2xl">
+            <div class="flex items-center gap-2 mb-1">
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-amber-500 text-white font-black text-[13px]">K</span>
+                <div class="min-w-0">
+                    <h2 class="text-sm font-black text-slate-900 leading-tight">카카오 지도 JavaScript 키 입력</h2>
+                    <p class="text-[10px] text-slate-500 leading-tight">한 번 입력하면 이 브라우저에 저장됩니다</p>
+                </div>
+            </div>
+
+            <ol class="mt-2 mb-2 text-[10px] text-slate-600 leading-relaxed list-decimal pl-4 space-y-0.5">
+                <li><a href="https://developers.kakao.com" target="_blank" rel="noopener" class="text-cyan-700 font-bold underline">developers.kakao.com</a> 접속 → 애플리케이션 생성</li>
+                <li>[앱] &gt; [플랫폼 키] 에서 <b>JavaScript 키</b> 복사</li>
+                <li>같은 화면의 <b>JavaScript SDK 도메인</b>에 이 사이트 주소 등록</li>
+                <li>아래에 키를 붙여넣고 [지도 시작]</li>
+            </ol>
+
+            <label class="block">
+                <span class="block text-[10px] font-bold text-slate-500 mb-0.5">JavaScript 키</span>
+                <input id="gate-key" type="text" autocomplete="off" spellcheck="false" placeholder="예: 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+                       class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-[12px] font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400">
+            </label>
+
+            <div id="gate-status" class="mt-2 text-[10px] font-semibold text-amber-700 min-h-[16px] leading-tight"></div>
+
+            <div class="flex items-center gap-1.5 mt-1">
+                <button id="gate-start" class="flex-1 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-[11px] font-black shadow transition">지도 시작</button>
+                <button id="gate-clear" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 active:scale-95 border border-slate-300 text-slate-600 text-[11px] font-bold shadow-sm transition">키 지우기</button>
+            </div>
+
+            <p class="mt-2 text-[9px] text-slate-400 leading-tight">
+                · 키가 없으면 지도 타일이 표시되지 않습니다.<br>
+                · 등록하지 않은 도메인에서는 카카오가 지도를 거부합니다.
+            </p>
+
+            <a href="__IW_CTX__/" class="mt-2 block text-center px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-600 text-[10px] font-bold hover:bg-slate-50 active:scale-95 transition">
+                ← 임장왕으로 돌아가기
+            </a>
+        </div>
+    </div>
+
+    <!-- 도로 그리기 바 (관리자 전용) -->
+    <div id="road-draw-bar" class="hidden fixed left-2 right-2 md:left-1/2 md:-translate-x-1/2 md:w-[640px] bottom-[10px] md:bottom-4 z-[1470] pointer-events-none safe-b">
+        <div class="pointer-events-auto glass-dark text-white rounded-2xl p-2.5 shadow-2xl" style="border:2px solid rgba(37,99,235,.85);">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <div class="text-[12px] font-black text-blue-300" id="draw-title">새 도로 그리기</div>
+                    <div id="draw-hint" class="text-[10px] text-slate-300 leading-tight mt-0.5">지도를 클릭할 때마다 선형 점이 추가됩니다. 도로를 따라 순서대로 찍어 주세요.</div>
+                </div>
+                <button id="draw-close" title="그리기 취소" class="shrink-0 w-7 h-7 rounded-lg bg-white/10 border border-slate-600 text-slate-300 hover:text-white hover:bg-white/20 active:scale-95 font-black text-[12px] transition">✕</button>
+            </div>
+
+            <div id="draw-fields" class="grid grid-cols-2 md:grid-cols-4 gap-1.5 mt-2">
+                <label class="block col-span-2 md:col-span-1">
+                    <span class="block text-[9px] font-bold text-slate-400 mb-0.5">도로명 *</span>
+                    <input id="draw-name" type="text" maxlength="120" placeholder="예: 신림선 지하차도"
+                           class="w-full px-2 py-1.5 rounded-lg border border-slate-600 bg-slate-900/80 text-[11px] font-bold text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-400">
+                </label>
+                <label class="block">
+                    <span class="block text-[9px] font-bold text-slate-400 mb-0.5">공사기간</span>
+                    <input id="draw-period" type="text" maxlength="60" placeholder="예: 2026.03 ~ 2027.12"
+                           class="w-full px-2 py-1.5 rounded-lg border border-slate-600 bg-slate-900/80 text-[11px] font-bold text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-400">
+                </label>
+                <label class="block">
+                    <span class="block text-[9px] font-bold text-slate-400 mb-0.5">접속도로</span>
+                    <input id="draw-connect" type="text" maxlength="200" placeholder="예: 서부간선도로"
+                           class="w-full px-2 py-1.5 rounded-lg border border-slate-600 bg-slate-900/80 text-[11px] font-bold text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-400">
+                </label>
+                <label class="block">
+                    <span class="block text-[9px] font-bold text-slate-400 mb-0.5">노선 색</span>
+                    <input id="draw-color" type="color" value="#1D4ED8"
+                           class="w-full h-[30px] px-1 py-0.5 rounded-lg border border-slate-600 bg-slate-900/80 cursor-pointer">
+                </label>
+            </div>
+
+            <div class="flex items-center gap-1.5 mt-2">
+                <span id="draw-count" class="text-[10px] font-bold text-slate-400 shrink-0">0점</span>
+                <button id="draw-undo" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 border border-slate-600 text-[11px] font-bold text-slate-200 transition">되돌리기</button>
+                <button id="draw-clear" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 border border-slate-600 text-[11px] font-bold text-slate-200 transition">전체 지우기</button>
+                <button id="draw-save" class="ml-auto flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-[11px] font-black shadow transition disabled:opacity-40 disabled:cursor-not-allowed">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                    저장
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 사진 지점 위치 지정 바 (관리자 전용) -->
+    <div id="site-create-bar" class="hidden fixed left-2 right-2 md:left-1/2 md:-translate-x-1/2 md:w-[560px] bottom-[10px] md:bottom-4 z-[1470] pointer-events-none safe-b">
+        <div class="pointer-events-auto glass-dark text-white rounded-2xl p-2.5 shadow-2xl" style="border:2px solid rgba(245,158,11,.85);">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <div class="text-[12px] font-black text-amber-300">사진 지점 추가</div>
+                    <div id="site-create-hint" class="text-[10px] text-slate-300 leading-tight mt-0.5">지도를 클릭하면 그 자리에 사진 지점이 생깁니다.</div>
+                </div>
+                <button id="site-create-close" class="shrink-0 w-7 h-7 rounded-lg bg-white/10 border border-slate-600 text-slate-300 hover:text-white hover:bg-white/20 active:scale-95 font-black text-[12px] transition">✕</button>
+            </div>
+            <div class="flex items-center gap-1.5 mt-2">
+                <input id="site-create-name" type="text" maxlength="80" placeholder="지점 이름 (예: 1공구 터파기 구간)"
+                       class="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-slate-600 bg-slate-900/80 text-[11px] font-bold text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400">
+                <button id="site-create-go" class="shrink-0 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-900 text-[11px] font-black shadow transition">위치 찍기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 도로 정보 패널 -->
+    <div id="road-info-panel" class="fixed left-2 right-2 bottom-[122px] md:left-auto md:right-3 md:top-[112px] md:bottom-auto md:w-[330px] z-[1440] hidden pointer-events-none">
+        <div class="pointer-events-auto rounded-2xl overflow-hidden shadow-2xl border border-slate-300 bg-white flex flex-col">
+            <div id="road-info-head" class="text-white px-3.5 py-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span id="road-info-code" class="text-[10px] font-bold tracking-wider text-white/85">-</span>
+                    <button id="road-info-close" title="닫기" class="w-6 h-6 rounded-md bg-white/20 hover:bg-white/35 text-white font-black text-[11px] leading-none transition">✕</button>
+                </div>
+                <h3 id="road-info-title" class="text-base font-black tracking-tight mt-0.5 truncate">-</h3>
+            </div>
+            <div id="road-info-body" class="p-3 overflow-y-auto text-[12px] text-slate-700"></div>
+        </div>
+    </div>
+
+    <!-- 사진 지점 패널 (사진 목록·업로드) -->
+    <div id="site-panel" class="fixed inset-x-0 bottom-0 md:inset-x-auto md:right-3 md:top-[112px] md:bottom-auto md:w-[390px] z-[1460] hidden">
+        <div class="rounded-t-2xl md:rounded-2xl overflow-hidden shadow-2xl border border-slate-300 bg-white flex flex-col safe-b">
+            <div id="site-head" class="text-white px-3.5 py-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span id="site-head-code" class="text-[10px] font-bold tracking-wider text-white/85">-</span>
+                    <button id="site-close" title="닫기" class="w-7 h-7 rounded-md bg-white/20 hover:bg-white/35 text-white font-black text-[12px] leading-none transition">✕</button>
+                </div>
+                <h3 id="site-title" class="text-[15px] font-black tracking-tight mt-0.5 truncate">-</h3>
+                <p id="site-sub" class="text-[10px] text-white/80 truncate">-</p>
+            </div>
+            <div id="site-body" class="p-3 overflow-y-auto" style="max-height:58dvh;"></div>
+        </div>
+    </div>
+
+    <!-- 사진 크게 보기 -->
+    <div id="photo-modal" class="fixed inset-0 z-[2600] hidden flex-col">
+        <div class="flex items-center justify-between gap-2 px-3 pt-3 pb-1 text-white" style="padding-top:calc(12px + env(safe-area-inset-top,0px));">
+            <div class="min-w-0">
+                <div id="pm-title" class="text-[12px] font-black truncate">-</div>
+                <div id="pm-sub" class="text-[10px] text-white/60 truncate">-</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <span id="pm-counter" class="text-[11px] font-bold text-white/80 tabular-nums">1 / 1</span>
+                <button id="pm-close" title="닫기 (ESC)" class="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 text-white text-[15px] font-black transition">✕</button>
+            </div>
+        </div>
+
+        <div class="pm-stage relative flex-1 min-h-0 flex items-center justify-center px-1 md:px-16">
+            <button id="pm-prev" class="pm-nav absolute left-1 md:left-4 z-10" title="이전 사진 (←)">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <img id="pm-img" class="pm-img" alt="현장 사진">
+            <button id="pm-next" class="pm-nav absolute right-1 md:right-4 z-10" title="다음 사진 (→)">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </button>
+        </div>
+
+        <div class="px-3 pt-2 text-white" style="padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));">
+            <div class="flex items-center gap-2 flex-wrap">
+                <span id="pm-period" class="px-2 py-0.5 rounded-md bg-white/15 text-[10px] font-black">-</span>
+                <span id="pm-date" class="text-[10px] font-semibold text-white/70">-</span>
+                <span id="pm-size" class="ml-auto text-[9px] text-white/40">-</span>
+            </div>
+            <p id="pm-caption" class="mt-1 text-[12px] font-semibold leading-snug text-white/90 min-h-[18px]"></p>
+            <div id="pm-admin" class="mt-1.5 flex items-center gap-1.5 admin-only"></div>
+            <div id="pm-strip" class="mt-2 flex gap-1 overflow-x-auto no-scrollbar pb-1"></div>
+        </div>
+    </div>
+
+    <!-- 지도만 보기 복원 버튼 -->
+    <button id="maponly-restore" title="패널 다시 보기" class="fixed right-2 bottom-2 z-[1520] items-center gap-1 px-3 py-2 rounded-xl bg-slate-900/95 text-white text-[11px] font-black shadow-2xl border border-white/20 active:scale-95 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V5a1 1 0 011-1h4M20 9V5a1 1 0 00-1-1h-4M4 15v4a1 1 0 001 1h4M20 15v4a1 1 0 01-1 1h-4"/></svg>
+        패널 보기
+    </button>
+
+    <!-- 짧은 알림 -->
+    <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-[96px] md:bottom-[108px] z-[2500] hidden pointer-events-none px-2">
+        <div id="toast-body" class="px-3 py-1.5 rounded-full bg-slate-900 text-white text-[11px] font-bold shadow-xl border border-white/15 whitespace-nowrap max-w-[92vw] truncate">-</div>
+    </div>
+
+    <script>
+        /* ============================================================
+         * 0. 설정
+         * ============================================================ */
+        const KAKAO_APP_KEY = '__IW_KAKAO_JS_KEY__';
+        const KAKAO_KEY_STORE = 'iw_kakao_js_key_v1';
+
+        const IW_ADMIN = __IW_ADMIN_JSON__;
+        const IS_ADMIN = !!(IW_ADMIN && IW_ADMIN.isAdmin);
+        const CTX = '__IW_CTX__';
+        const FOCUS_ROAD_ID = Number('__IW_FOCUS_ROAD__') || 0;
+
+        /* ============================================================
+         * 1. 상태
+         * ============================================================ */
+        let map = null;
+        let mapEl = null;
+        let appStarted = false;
+
+        /** 서버에서 받은 도로 목록 (선형·지점·사진 포함). */
+        let ROADS = [];
+        /** 현재 선택된 도로 (roadId 또는 code 로 식별). */
+        let selectedRoad = null;
+        /** 현재 열려 있는 사진 지점. */
+        let selectedSite = null;
+        /** 사진 크게 보기 상태. */
+        let viewer = null;
+
+        /** 도로 그리기 모드 상태. */
+        const draft = { points: [], line: null, markers: [] };
+        let drawMode = false;
+        let editingRoadId = 0;      /* 0 이면 신규, >0 이면 기존 도로 선형 다시 그리기 */
+
+        /** 사진 지점 위치 지정 모드. */
+        let siteCreateMode = false;
+
+        /* ============================================================
+         * 2. 공통 유틸
+         * ============================================================ */
+        function esc(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function $(id) { return document.getElementById(id); }
+
+        function show(id) { const el = $(id); if (el) el.classList.remove('hidden'); }
+        function hide(id) { const el = $(id); if (el) el.classList.add('hidden'); }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const wrap = $('toast');
+            const body = $('toast-body');
+            if (!wrap || !body) return;
+            body.textContent = msg;
+            wrap.classList.remove('hidden');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => wrap.classList.add('hidden'), 2600);
+        }
+
+        /** 사진 URL — 서버가 상대경로(/media/...)를 주면 컨텍스트 경로를 붙입니다. */
+        function mediaUrl(raw) {
+            if (!raw) return '';
+            const s = String(raw);
+            if (/^https?:\/\//i.test(s) || s.indexOf('//') === 0) return s;
+            if (s.charAt(0) === '/') return CTX + s;
+            return CTX + '/' + s;
+        }
+
+        function fmtCoord(v) {
+            return (Math.round(Number(v) * 1000000) / 1000000).toFixed(6);
+        }
+
+        /** 관리자 API 호출 (CSRF 토큰 자동 첨부). */
+        function adminApi(path, payload) {
+            if (!IS_ADMIN) return Promise.resolve({ ok: false, error: '관리자 로그인이 필요합니다' });
+            const body = Object.assign({}, payload || {});
+            body._csrf = IW_ADMIN.csrf;
+
+            return fetch(IW_ADMIN.base + path, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json; charset=UTF-8',
+                    'X-CSRF-Token': IW_ADMIN.csrf
+                },
+                body: JSON.stringify(body)
+            }).then(r => r.json()).catch(err => ({ ok: false, error: '서버 연결 실패: ' + err }));
+        }
+
+        /* ============================================================
+         * 3. 카카오 지도 헬퍼
+         * ============================================================ */
+        function toLatLng(lat, lng) { return new kakao.maps.LatLng(lat, lng); }
+        function toPath(pts) { return pts.map(p => new kakao.maps.LatLng(p[0], p[1])); }
+
+        function pixelToLatLng(clientX, clientY) {
+            const rect = mapEl.getBoundingClientRect();
+            const pt = new kakao.maps.Point(clientX - rect.left, clientY - rect.top);
+            return map.getProjection().coordsFromContainerPoint(pt);
+        }
+
+        function makeOverlay(lat, lng, element, opt) {
+            const o = opt || {};
+            return new kakao.maps.CustomOverlay({
+                position: toLatLng(lat, lng),
+                content: element,
+                xAnchor: typeof o.xAnchor === 'number' ? o.xAnchor : 0.5,
+                yAnchor: typeof o.yAnchor === 'number' ? o.yAnchor : 0.5,
+                zIndex: o.zIndex || 300,
+                clickable: o.clickable !== false
+            });
+        }
+
+        function fitToPoints(pts, pad) {
+            if (!map || !pts || !pts.length) return;
+            if (pts.length === 1) {
+                map.setCenter(toLatLng(pts[0][0], pts[0][1]));
+                map.setLevel(4);
+                return;
+            }
+            const b = new kakao.maps.LatLngBounds();
+            pts.forEach(p => b.extend(toLatLng(p[0], p[1])));
+            map.setBounds(b, pad == null ? 60 : pad, pad == null ? 60 : pad,
+                pad == null ? 60 : pad, pad == null ? 60 : pad);
+        }
+
+        /* ============================================================
+         * 4. 도로 데이터 로딩
+         * ============================================================ */
+        function loadRoads() {
+            const url = IS_ADMIN ? (IW_ADMIN.base + '/roads') : (CTX + '/api/road/roads');
+            return fetch(url, { credentials: 'same-origin' })
+                .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                .then(data => {
+                    ROADS = (data && Array.isArray(data.roads)) ? data.roads : [];
+                    return data;
+                });
+        }
+
+        function roadKey(road) {
+            return road ? (road.roadId ? ('id:' + road.roadId) : ('code:' + road.code)) : '';
+        }
+
+        function findRoadByKey(key) {
+            if (!key) return null;
+            for (let i = 0; i < ROADS.length; i++) {
+                if (roadKey(ROADS[i]) === key) return ROADS[i];
+            }
+            return null;
+        }
+
+        /** 도로 목록에서 모든 사진 수를 셉니다. */
+        function photoTotal(road) {
+            let n = 0;
+            (road.sites || []).forEach(s => { n += (s.photos || []).length; });
+            return n;
+        }
+
+        /* ============================================================
+         * 5. 도로 레이어 그리기
+         * ============================================================ */
+        function clearRoadLayers() {
+            ROADS.forEach(road => {
+                (road._layers || []).forEach(l => l.setMap(null));
+                road._layers = [];
+                (road._pins || []).forEach(o => o.setMap(null));
+                road._pins = [];
+            });
+        }
+
+        function drawRoad(road, opts) {
+            const o = opts || {};
+            const path = road.path || [];
+            road._layers = road._layers || [];
+            road._pins = road._pins || [];
+
+            if (path.length >= 2) {
+                /* 외곽선(진한 색) → 본선(밝은 색) 2겹으로 도로처럼 보이게 합니다. */
+                const casing = new kakao.maps.Polyline({
+                    path: toPath(path),
+                    strokeWeight: o.weight ? o.weight + 4 : 10,
+                    strokeColor: road.colorDark || road.color || '#1D4ED8',
+                    strokeOpacity: 0.55,
+                    strokeStyle: 'solid',
+                    zIndex: 40
+                });
+                casing.setMap(map);
+                road._layers.push(casing);
+
+                const main = new kakao.maps.Polyline({
+                    path: toPath(path),
+                    strokeWeight: o.weight || 6,
+                    strokeColor: road.color || '#1D4ED8',
+                    strokeOpacity: 0.95,
+                    strokeStyle: 'solid',
+                    zIndex: 41
+                });
+                main.setMap(map);
+                road._layers.push(main);
+
+                kakao.maps.event.addListener(main, 'click', () => openRoadInfo(road));
+                kakao.maps.event.addListener(casing, 'click', () => openRoadInfo(road));
+            }
+
+            /* 사진 지점 마커 */
+            (road.sites || []).forEach(site => {
+                road._pins.push(drawSitePin(road, site));
+            });
+        }
+
+        /** 사진 지점 마커 1개를 그립니다. */
+        function drawSitePin(road, site) {
+            const el = document.createElement('div');
+            el.className = 'site-pin';
+            el.style.cssText = 'transform:translate(-50%,-100%);position:relative;';
+
+            const n = (site.photos || []).length;
+            el.innerHTML =
+                '<div class="pin-body" style="background:' + esc(road.color || '#1D4ED8') + ';">' +
+                    '<span>' + esc(site.code || '·') + '</span>' +
+                '</div>' +
+                (n > 0 ? '<div class="pin-count">' + n + '</div>' : '');
+
+            el.addEventListener('click', ev => {
+                ev.stopPropagation();
+                if (drawMode || siteCreateMode) return;
+                openSitePanel(road, site);
+            });
+
+            const overlay = makeOverlay(site.lat, site.lng, el, { xAnchor: 0.5, yAnchor: 1, zIndex: 200 });
+            overlay.setMap(map);
+
+            /* 관리자면 마커를 끌어 위치를 옮길 수 있습니다. */
+            if (IS_ADMIN && site.siteId) {
+                enablePinDrag(el, overlay, road, site);
+            }
+            site._el = el;
+            site._overlay = overlay;
+            return overlay;
+        }
+
+        /** 마커 드래그 — 마우스/터치 모두 지원. */
+        function enablePinDrag(el, overlay, road, site) {
+            el.classList.add('is-draggable');
+            let dragging = false;
+            let moved = false;
+
+            const start = ev => {
+                if (drawMode || siteCreateMode) return;
+                dragging = true;
+                moved = false;
+                el.style.opacity = '0.75';
+                el.style.zIndex = 60;
+                if (ev.pointerId != null && el.setPointerCapture) {
+                    try { el.setPointerCapture(ev.pointerId); } catch (e) { /* 무시 */ }
+                }
+                ev.preventDefault();
+            };
+
+            const move = ev => {
+                if (!dragging) return;
+                moved = true;
+                const ll = pixelToLatLng(ev.clientX, ev.clientY);
+                overlay.setPosition(ll);
+                ev.preventDefault();
+            };
+
+            const end = ev => {
+                if (!dragging) return;
+                dragging = false;
+                el.style.opacity = '';
+                el.style.zIndex = '';
+
+                if (!moved) return;
+
+                const pos = overlay.getPosition();
+                const lat = pos.getLat();
+                const lng = pos.getLng();
+
+                site.lat = lat;
+                site.lng = lng;
+
+                adminApi('/site/move', { siteId: site.siteId, lat: lat, lng: lng })
+                    .then(res => {
+                        if (res && res.ok) {
+                            showToast(site.name + ' 위치를 저장했습니다');
+                        } else {
+                            showToast((res && res.error) || '위치 저장에 실패했습니다');
+                            overlay.setPosition(toLatLng(site.lat, site.lng));
+                        }
+                    });
+                if (ev && ev.preventDefault) ev.preventDefault();
+            };
+
+            el.addEventListener('pointerdown', start);
+            el.addEventListener('pointermove', move);
+            el.addEventListener('pointerup', end);
+            el.addEventListener('pointercancel', end);
+        }
+
+        /** 전체 다시 그리기. */
+        function renderRoads() {
+            clearRoadLayers();
+            const visible = visibleRoads();
+            visible.forEach(road => drawRoad(road));
+            renderRoadDashboard();
+            syncRoadChips();
+        }
+
+        function visibleRoads() {
+            if (!selectedRoad) return ROADS;
+            /* 한 도로를 고르면 그 도로만 진하게, 나머지는 흐리게 그립니다. */
+            return [selectedRoad];
+        }
+
+        /* ============================================================
+         * 6. 좌측 도로 목록 (탭)
+         * ============================================================ */
+        function renderRoadDashboard() {
+            const box = $('dash-roads');
+            if (!box) return;
+
+            if (!ROADS.length) {
+                box.innerHTML = '<div class="text-[10px] text-slate-400 px-1 py-2 leading-relaxed">'
+                    + (IS_ADMIN
+                        ? '등록된 도로가 없습니다.<br>[도로 그리기]로 첫 도로를 그려 보세요.'
+                        : '등록된 도로가 없습니다.')
+                    + '</div>';
+                return;
+            }
+
+            box.innerHTML = ROADS.map(road => {
+                const on = selectedRoad && roadKey(selectedRoad) === roadKey(road);
+                const pc = photoTotal(road);
+                const un = (road.sites || []).length;
+                return '<button data-road-key="' + esc(roadKey(road)) + '" '
+                    + 'class="road-chip w-full text-left rounded-xl px-2 py-1.5 transition '
+                    + (on ? 'bg-slate-800 is-on' : 'bg-slate-800/40 hover:bg-slate-800/70') + '">'
+                    + '<div class="flex items-center gap-1.5">'
+                    +   '<span class="shrink-0 w-2.5 h-2.5 rounded-full" style="background:' + esc(road.color || '#1D4ED8') + ';"></span>'
+                    +   '<span class="flex-1 min-w-0 truncate text-[11px] font-black text-white">' + esc(road.shortName || road.name) + '</span>'
+                    +   '<span class="shrink-0 text-[9px] font-bold text-slate-400">' + un + '지점</span>'
+                    +   '<span class="shrink-0 text-[9px] font-black text-amber-300">' + (pc ? pc + '장' : '-') + '</span>'
+                    + '</div>'
+                    + '<div class="mt-0.5 flex items-center gap-1 pl-4">'
+                    +   '<span class="text-[9px] text-slate-400 truncate">' + esc(road.workPeriod || '기간 미정') + '</span>'
+                    + '</div>'
+                    + '</button>';
+            }).join('');
+
+            box.querySelectorAll('[data-road-key]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const key = btn.getAttribute('data-road-key');
+                    if (selectedRoad && roadKey(selectedRoad) === key) {
+                        selectRoad(null);
+                    } else {
+                        selectRoad(findRoadByKey(key));
+                    }
+                });
+            });
+        }
+
+        function syncRoadChips() {
+            /* renderRoadDashboard 가 이미 선택 상태를 반영합니다. */
+        }
+
+        /** 도로 선택 — 고르면 그 도로만 보이고, 다시 누르면 전체 보기. */
+        function selectRoad(road) {
+            selectedRoad = road || null;
+            closeSitePanel();
+            closeRoadInfo();
+            renderRoads();
+
+            if (selectedRoad) {
+                const pts = (selectedRoad.path || []).slice();
+                (selectedRoad.sites || []).forEach(s => pts.push([s.lat, s.lng]));
+                fitToPoints(pts, 80);
+                openRoadInfo(selectedRoad);
+            }
+        }
+
+        /* ============================================================
+         * 7. 도로 정보 패널
+         * ============================================================ */
+        function openRoadInfo(road) {
+            if (!road) return;
+            const panel = $('road-info-panel');
+            if (!panel) return;
+
+            selectedRoad = road;
+
+            const head = $('road-info-head');
+            if (head) head.style.background = road.colorDark || road.color || '#1D4ED8';
+
+            $('road-info-code').textContent = road.code || '';
+            $('road-info-title').textContent = road.name || '';
+
+            const rows = [];
+            const addRow = (label, value) => {
+                if (!value) return;
+                rows.push('<div class="flex gap-2 py-1 border-b border-slate-100 last:border-0">'
+                    + '<div class="w-[62px] shrink-0 text-[10px] font-black text-slate-400 pt-0.5">' + esc(label) + '</div>'
+                    + '<div class="flex-1 min-w-0 text-[12px] font-semibold text-slate-800 leading-snug break-words">' + esc(value) + '</div>'
+                    + '</div>');
+            };
+
+            addRow('도로명', road.name);
+            addRow('공사기간', road.workPeriod);
+            addRow('접속도로', road.connectRoad);
+            addRow('시행사', road.contractor);
+            addRow('설명', road.description);
+
+            const sites = road.sites || [];
+            const pc = photoTotal(road);
+
+            let html = rows.join('');
+            html += '<div class="mt-2 flex items-center gap-1.5 text-[10px] font-bold text-slate-500">'
+                + '<span class="px-1.5 py-0.5 rounded bg-slate-100">사진지점 ' + sites.length + '</span>'
+                + '<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">사진 ' + pc + '장</span>'
+                + '</div>';
+
+            /* 지점 바로가기 목록 */
+            if (sites.length) {
+                html += '<div class="mt-2 space-y-1">'
+                    + '<div class="text-[10px] font-black text-slate-400">사진 지점</div>'
+                    + sites.map(s => {
+                        const n = (s.photos || []).length;
+                        return '<button data-goto-site="' + esc(s.siteId || s.code) + '" '
+                            + 'class="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 active:scale-[.98] text-left transition">'
+                            + '<span class="shrink-0 w-5 h-5 rounded-md text-white text-[9px] font-black flex items-center justify-center" style="background:' + esc(road.color || '#1D4ED8') + ';">' + esc(s.code) + '</span>'
+                            + '<span class="flex-1 min-w-0 truncate text-[11px] font-bold text-slate-700">' + esc(s.name) + '</span>'
+                            + '<span class="shrink-0 text-[9px] font-black ' + (n ? 'text-amber-600' : 'text-slate-300') + '">' + (n ? n + '장' : '사진없음') + '</span>'
+                            + '</button>';
+                    }).join('')
+                    + '</div>';
+            }
+
+            if (IS_ADMIN) {
+                html += '<div class="mt-2.5 flex flex-wrap items-center gap-1.5 admin-only">'
+                    + '<button data-road-act="meta" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-[10px] font-black shadow transition">정보 수정</button>'
+                    + '<button data-road-act="redraw" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 active:scale-95 border border-slate-300 text-slate-700 text-[10px] font-bold shadow-sm transition">선형 다시 그리기</button>'
+                    + '<button data-road-act="delete" class="ml-auto px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 active:scale-95 text-white text-[10px] font-black shadow transition">도로 삭제</button>'
+                    + '</div>';
+
+                html += '<div id="road-meta-form" class="mt-2 hidden rounded-xl border border-slate-200 bg-slate-50 p-2 space-y-1.5">'
+                    + '<label class="block"><span class="block text-[9px] font-black text-slate-500 mb-0.5">도로명</span>'
+                    + '<input id="rm-name" type="text" maxlength="120" value="' + esc(road.name) + '" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-400"></label>'
+                    + '<label class="block"><span class="block text-[9px] font-black text-slate-500 mb-0.5">공사기간</span>'
+                    + '<input id="rm-period" type="text" maxlength="60" value="' + esc(road.workPeriod === '미정' ? '' : road.workPeriod) + '" placeholder="예: 2026.03 ~ 2027.12" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-400"></label>'
+                    + '<label class="block"><span class="block text-[9px] font-black text-slate-500 mb-0.5">접속도로</span>'
+                    + '<input id="rm-connect" type="text" maxlength="200" value="' + esc(road.connectRoad || '') + '" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-400"></label>'
+                    + '<label class="block"><span class="block text-[9px] font-black text-slate-500 mb-0.5">시행사</span>'
+                    + '<input id="rm-contractor" type="text" maxlength="120" value="' + esc(road.contractor || '') + '" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-400"></label>'
+                    + '<label class="block"><span class="block text-[9px] font-black text-slate-500 mb-0.5">설명</span>'
+                    + '<textarea id="rm-desc" rows="2" maxlength="300" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-400">' + esc(road.description || '') + '</textarea></label>'
+                    + '<div class="flex items-center gap-1.5">'
+                    + '<button data-road-act="meta-save" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-[10px] font-black shadow transition">저장</button>'
+                    + '<button data-road-act="meta-cancel" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 active:scale-95 border border-slate-300 text-slate-600 text-[10px] font-bold transition">취소</button>'
+                    + '</div>'
+                    + '</div>';
+            }
+
+            $('road-info-body').innerHTML = html;
+
+            panel.classList.remove('hidden');
+
+            /* 이벤트 연결 */
+            $('road-info-body').querySelectorAll('[data-goto-site]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const key = btn.getAttribute('data-goto-site');
+                    const site = (road.sites || []).find(s => String(s.siteId || s.code) === key);
+                    if (site) {
+                        map.setCenter(toLatLng(site.lat, site.lng));
+                        map.setLevel(3);
+                        openSitePanel(road, site);
+                    }
+                });
+            });
+
+            $('road-info-body').querySelectorAll('[data-road-act]').forEach(btn => {
+                const act = btn.getAttribute('data-road-act');
+                btn.addEventListener('click', () => {
+                    if (act === 'meta') {
+                        const f = $('road-meta-form');
+                        if (f) f.classList.toggle('hidden');
+                    } else if (act === 'meta-cancel') {
+                        const f = $('road-meta-form');
+                        if (f) f.classList.add('hidden');
+                    } else if (act === 'meta-save') {
+                        const payload = {
+                            roadId: road.roadId,
+                            name: $('rm-name').value,
+                            workPeriod: $('rm-period').value,
+                            connectRoad: $('rm-connect').value,
+                            contractor: $('rm-contractor').value,
+                            description: $('rm-desc').value
+                        };
+                        adminApi('/road/meta', payload).then(res => {
+                            if (res && res.ok) {
+                                road.name = res.name || payload.name;
+                                road.workPeriod = res.workPeriod || payload.workPeriod;
+                                road.connectRoad = payload.connectRoad;
+                                road.contractor = payload.contractor;
+                                road.description = payload.description;
+                                openRoadInfo(road);
+                                renderRoadDashboard();
+                                showToast('도로 정보를 저장했습니다');
+                            } else {
+                                showToast((res && res.error) || '저장에 실패했습니다');
+                            }
+                        });
+                    } else if (act === 'redraw') {
+                        startDrawMode(road);
+                    } else if (act === 'delete') {
+                        if (!window.confirm('"' + road.name + '" 도로를 삭제할까요?\n(사진과 지점도 함께 숨겨집니다)')) return;
+                        adminApi('/road/delete', { roadId: road.roadId }).then(res => {
+                            if (res && res.ok) {
+                                showToast('도로를 삭제했습니다');
+                                reloadAll();
+                            } else {
+                                showToast((res && res.error) || '삭제에 실패했습니다');
+                            }
+                        });
+                    }
+                });
+            });
+        }
+
+        function closeRoadInfo() {
+            const panel = $('road-info-panel');
+            if (panel) panel.classList.add('hidden');
+        }
+
+        /* ============================================================
+         * 8. 사진 지점 패널 (사진 목록 + 업로드)
+         * ============================================================ */
+        function openSitePanel(road, site) {
+            if (!road || !site) return;
+            selectedSite = { road: road, site: site };
+
+            const panel = $('site-panel');
+            if (!panel) return;
+
+            const head = $('site-head');
+            if (head) head.style.background = road.colorDark || road.color || '#1D4ED8';
+
+            $('site-head-code').textContent = (road.shortName || road.name) + ' · ' + (site.code || '');
+            $('site-title').textContent = site.name || '(이름 없음)';
+            $('site-sub').textContent = [site.address, site.connectRoad].filter(Boolean).join(' · ')
+                || ('위도 ' + fmtCoord(site.lat) + ', 경도 ' + fmtCoord(site.lng));
+
+            renderSiteBody(road, site);
+
+            panel.classList.remove('hidden');
+            map.setCenter(toLatLng(site.lat, site.lng));
+            if (map.getLevel() > 5) map.setLevel(4);
+        }
+
+        function closeSitePanel() {
+            const panel = $('site-panel');
+            if (panel) panel.classList.add('hidden');
+            selectedSite = null;
+        }
+
+        /** 사진을 기간대별로 묶습니다 (입력 순서 유지). */
+        function groupByPeriod(photos) {
+            const groups = [];
+            const index = {};
+            (photos || []).forEach(p => {
+                const key = (p.period && String(p.period).trim()) || '미분류';
+                if (!(key in index)) {
+                    index[key] = groups.length;
+                    groups.push({ period: key, photos: [] });
+                }
+                groups[index[key]].photos.push(p);
+            });
+            return groups;
+        }
+
+        function renderSiteBody(road, site) {
+            const body = $('site-body');
+            if (!body) return;
+
+            const photos = site.photos || [];
+            const groups = groupByPeriod(photos);
+
+            let html = '';
+
+            /* 요약 + 관리자 도구 */
+            html += '<div class="flex items-center gap-1.5 flex-wrap">'
+                + '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-black text-slate-600">사진 ' + photos.length + '장</span>'
+                + '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-black text-slate-600">기간대 ' + groups.length + '</span>'
+                + (IS_ADMIN
+                    ? '<button data-site-act="upload" class="ml-auto px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-900 text-[10px] font-black shadow transition">+ 사진 올리기</button>'
+                    + '<button data-site-act="edit" class="px-2 py-1.5 rounded-lg bg-white hover:bg-slate-50 active:scale-95 border border-slate-300 text-slate-700 text-[10px] font-bold shadow-sm transition">지점 수정</button>'
+                    + '<button data-site-act="delete" class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 active:scale-95 border border-rose-200 text-rose-700 text-[10px] font-black transition">삭제</button>'
+                    : '')
+                + '</div>';
+
+            /* 업로드 폼 (관리자) */
+            if (IS_ADMIN) {
+                html += '<div id="upload-form" class="mt-2 hidden rounded-xl border border-amber-200 bg-amber-50/70 p-2 space-y-1.5">'
+                    + '<div class="text-[10px] font-black text-amber-800">사진 올리기 — 같은 기간대 사진은 한 번에 여러 장 선택하세요</div>'
+                    + '<label class="block"><span class="block text-[9px] font-black text-amber-900/70 mb-0.5">기간대</span>'
+                    + '<input id="up-period" type="text" maxlength="40" list="period-list" placeholder="예: 2026-01 / 1단계" '
+                    + 'class="w-full px-2 py-1.5 rounded-lg border border-amber-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400"></label>'
+                    + '<datalist id="period-list">' + groups.map(g => '<option value="' + esc(g.period) + '"></option>').join('') + '</datalist>'
+                    + '<div class="grid grid-cols-2 gap-1.5">'
+                    + '<label class="block"><span class="block text-[9px] font-black text-amber-900/70 mb-0.5">촬영일</span>'
+                    + '<input id="up-date" type="date" class="w-full px-2 py-1.5 rounded-lg border border-amber-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400"></label>'
+                    + '<label class="block"><span class="block text-[9px] font-black text-amber-900/70 mb-0.5">설명</span>'
+                    + '<input id="up-caption" type="text" maxlength="200" placeholder="예: 터파기 완료" class="w-full px-2 py-1.5 rounded-lg border border-amber-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400"></label>'
+                    + '</div>'
+                    + '<input id="up-files" type="file" accept="image/*" multiple class="block w-full text-[10px] font-bold text-slate-600 file:mr-2 file:px-2.5 file:py-1.5 file:rounded-lg file:border-0 file:bg-slate-900 file:text-white file:text-[10px] file:font-black">'
+                    + '<div id="up-status" class="text-[10px] font-bold text-amber-800 min-h-[14px]"></div>'
+                    + '<div class="flex items-center gap-1.5">'
+                    + '<button data-site-act="upload-go" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-[10px] font-black shadow transition">업로드</button>'
+                    + '<button data-site-act="upload-cancel" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 active:scale-95 border border-slate-300 text-slate-600 text-[10px] font-bold transition">닫기</button>'
+                    + '</div>'
+                    + '</div>';
+
+                html += '<div id="edit-form" class="mt-2 hidden rounded-xl border border-slate-200 bg-slate-50 p-2 space-y-1.5">'
+                    + '<div class="text-[10px] font-black text-slate-500">지점 정보 수정</div>'
+                    + '<input id="se-name" type="text" maxlength="80" value="' + esc(site.name) + '" placeholder="지점 이름" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-400">'
+                    + '<input id="se-addr" type="text" maxlength="200" value="' + esc(site.address || '') + '" placeholder="주소" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-400">'
+                    + '<input id="se-connect" type="text" maxlength="200" value="' + esc(site.connectRoad || '') + '" placeholder="접속도로" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-400">'
+                    + '<div class="text-[9px] font-semibold text-slate-400">위치를 옮기려면 지도에서 마커를 끌면 됩니다.</div>'
+                    + '<div class="flex items-center gap-1.5">'
+                    + '<button data-site-act="edit-save" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-[10px] font-black shadow transition">저장</button>'
+                    + '<button data-site-act="edit-cancel" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 active:scale-95 border border-slate-300 text-slate-600 text-[10px] font-bold transition">취소</button>'
+                    + '</div>'
+                    + '</div>';
+            }
+
+            /* 사진 없음 */
+            if (!photos.length) {
+                html += '<div class="mt-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-6 text-center">'
+                    + '<div class="text-2xl mb-1">📷</div>'
+                    + '<div class="text-[11px] font-bold text-slate-500">아직 사진이 없습니다</div>'
+                    + (IS_ADMIN
+                        ? '<div class="text-[10px] text-slate-400 mt-0.5">[+ 사진 올리기]로 기간대별 사진을 추가하세요</div>'
+                        : '')
+                    + '</div>';
+            }
+
+            /* 기간대별 그룹 */
+            groups.forEach((g, gi) => {
+                html += '<section class="mt-3">'
+                    + '<div class="flex items-center gap-1.5 mb-1.5">'
+                    + '<span class="w-1 h-3.5 rounded-full" style="background:' + esc(road.color || '#1D4ED8') + ';"></span>'
+                    + '<h4 class="text-[11px] font-black text-slate-800">' + esc(g.period) + '</h4>'
+                    + '<span class="text-[9px] font-bold text-slate-400">' + g.photos.length + '장</span>'
+                    + '</div>'
+                    + '<div class="grid grid-cols-3 gap-1.5">'
+                    + g.photos.map((p, pi) =>
+                        '<button data-photo-group="' + gi + '" data-photo-idx="' + pi + '" class="pm-thumb active:scale-95 transition">'
+                        + '<img loading="lazy" src="' + esc(mediaUrl(p.url)) + '" alt="' + esc(p.caption || ('사진 ' + (pi + 1))) + '">'
+                        + (p.caption ? '<span class="pm-thumb-cap">' + esc(p.caption) + '</span>' : '')
+                        + '</button>'
+                    ).join('')
+                    + '</div>'
+                    + '</section>';
+            });
+
+            body.innerHTML = html;
+
+            /* ---- 이벤트: 썸네일 클릭 → 크게 보기 ---- */
+            body.querySelectorAll('[data-photo-group]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const gi = Number(btn.getAttribute('data-photo-group'));
+                    const pi = Number(btn.getAttribute('data-photo-idx'));
+                    openViewer(road, site, gi, pi);
+                });
+            });
+
+            /* ---- 이벤트: 관리자 도구 ---- */
+            body.querySelectorAll('[data-site-act]').forEach(btn => {
+                const act = btn.getAttribute('data-site-act');
+                btn.addEventListener('click', () => handleSiteAction(act, road, site));
+            });
+        }
+
+        function handleSiteAction(act, road, site) {
+            if (act === 'upload') {
+                const f = $('upload-form');
+                if (f) f.classList.toggle('hidden');
+                const af = $('edit-form');
+                if (af) af.classList.add('hidden');
+                if (f && !f.classList.contains('hidden')) {
+                    setTimeout(() => { const el = $('up-files'); if (el) el.focus(); }, 60);
+                }
+            } else if (act === 'upload-cancel') {
+                hide('upload-form');
+            } else if (act === 'upload-go') {
+                uploadPhotos(road, site);
+            } else if (act === 'edit') {
+                const f = $('edit-form');
+                if (f) f.classList.toggle('hidden');
+                const uf = $('upload-form');
+                if (uf) uf.classList.add('hidden');
+            } else if (act === 'edit-cancel') {
+                hide('edit-form');
+            } else if (act === 'edit-save') {
+                const payload = {
+                    siteId: site.siteId,
+                    name: $('se-name').value,
+                    address: $('se-addr').value,
+                    connectRoad: $('se-connect').value,
+                    lat: site.lat,
+                    lng: site.lng
+                };
+                if (!payload.name.trim()) { showToast('지점 이름을 입력하세요'); return; }
+                adminApi('/site/update', payload).then(res => {
+                    if (res && res.ok) {
+                        site.name = res.name || payload.name;
+                        site.address = payload.address;
+                        site.connectRoad = payload.connectRoad;
+                        $('site-title').textContent = site.name;
+                        $('site-sub').textContent = [site.address, site.connectRoad].filter(Boolean).join(' · ');
+                        renderSiteBody(road, site);
+                        showToast('지점 정보를 저장했습니다');
+                    } else {
+                        showToast((res && res.error) || '저장에 실패했습니다');
+                    }
+                });
+            } else if (act === 'delete') {
+                if (!window.confirm('"' + site.name + '" 지점을 삭제할까요?\n사진 ' + (site.photos || []).length + '장도 함께 삭제됩니다.')) return;
+                adminApi('/site/delete', { siteId: site.siteId }).then(res => {
+                    if (res && res.ok) {
+                        showToast('지점을 삭제했습니다');
+                        reloadAll();
+                    } else {
+                        showToast((res && res.error) || '삭제에 실패했습니다');
+                    }
+                });
+            }
+        }
+
+        /* ============================================================
+         * 9. 사진 업로드 (여러 장 동시)
+         * ============================================================ */
+        function uploadPhotos(road, site) {
+            const input = $('up-files');
+            const status = $('up-status');
+            if (!input || !input.files || !input.files.length) {
+                if (status) status.textContent = '사진을 선택하세요.';
+                return;
+            }
+
+            const files = Array.prototype.slice.call(input.files);
+            const fd = new FormData();
+            fd.append('siteId', String(site.siteId));
+            fd.append('period', ($('up-period').value || '').trim());
+            fd.append('takenAt', ($('up-date').value || '').trim());
+            fd.append('caption', ($('up-caption').value || '').trim());
+            fd.append('_csrf', IW_ADMIN.csrf);
+            files.forEach(f => fd.append('files', f, f.name));
+
+            if (status) status.textContent = files.length + '장 업로드 중…';
+
+            fetch(IW_ADMIN.upload, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'X-CSRF-Token': IW_ADMIN.csrf },
+                body: fd
+            }).then(r => r.json())
+              .then(res => {
+                  if (res && res.ok) {
+                      showToast(res.count + '장의 사진을 올렸습니다');
+                      reloadAll();
+                  } else {
+                      if (status) status.textContent = (res && res.error) || '업로드에 실패했습니다';
+                      showToast((res && res.error) || '업로드에 실패했습니다');
+                  }
+              })
+              .catch(err => {
+                  if (status) status.textContent = '서버 연결 실패: ' + err;
+                  showToast('업로드에 실패했습니다');
+              });
+        }
+
+        /* ============================================================
+         * 10. 사진 크게 보기 (라이트박스)
+         *   - 기간대 그룹 안에서만 이동 (←/→, 스와이프, 큰 버튼)
+         *   - 모바일: 전체 화면 · 46px 버튼 · 하단 안전영역 확보
+         * ============================================================ */
+        function openViewer(road, site, groupIndex, photoIndex) {
+            const groups = groupByPeriod(site.photos);
+            const g = groups[groupIndex];
+            if (!g || !g.photos.length) return;
+
+            viewer = {
+                road: road,
+                site: site,
+                groups: groups,
+                groupIndex: groupIndex,
+                photos: g.photos,
+                index: Math.max(0, Math.min(photoIndex || 0, g.photos.length - 1))
+            };
+
+            $('photo-modal').classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+            paintViewer();
+        }
+
+        function closeViewer() {
+            const m = $('photo-modal');
+            if (m) m.classList.add('hidden');
+            document.body.style.overflow = '';
+            viewer = null;
+        }
+
+        function paintViewer() {
+            if (!viewer) return;
+            const p = viewer.photos[viewer.index];
+            if (!p) return;
+
+            const img = $('pm-img');
+            img.src = mediaUrl(p.url);
+            img.alt = p.caption || p.originalName || '현장 사진';
+
+            $('pm-title').textContent = viewer.site.name || '사진 지점';
+            $('pm-sub').textContent = (viewer.road.shortName || viewer.road.name)
+                + ' · ' + (viewer.site.code || '') + ' · ' + viewer.groups.length + '개 기간대';
+            $('pm-counter').textContent = (viewer.index + 1) + ' / ' + viewer.photos.length;
+
+            $('pm-period').textContent = p.period || '미분류';
+            $('pm-date').textContent = p.takenAt ? ('촬영 ' + p.takenAt) : '';
+            $('pm-size').textContent = p.size ? fmtSize(p.size) : '';
+            $('pm-caption').textContent = p.caption || '';
+
+            const prev = $('pm-prev');
+            const next = $('pm-next');
+            if (prev) prev.disabled = viewer.index <= 0;
+            if (next) next.disabled = viewer.index >= viewer.photos.length - 1;
+
+            /* 관리자 도구 */
+            const adminBox = $('pm-admin');
+            if (adminBox) {
+                if (!IS_ADMIN) {
+                    adminBox.innerHTML = '';
+                } else {
+                    adminBox.innerHTML =
+                        '<button data-pm-act="delete" class="px-2.5 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-500 active:scale-95 text-white text-[10px] font-black shadow transition">이 사진 삭제</button>'
+                        + '<span class="text-[9px] text-white/40 truncate max-w-[46vw]">' + esc(p.originalName || '') + '</span>';
+                    adminBox.querySelector('[data-pm-act="delete"]').addEventListener('click', () => {
+                        if (!window.confirm('이 사진을 삭제할까요?')) return;
+                        adminApi('/photo/delete', { photoId: p.photoId }).then(res => {
+                            if (res && res.ok) {
+                                showToast('사진을 삭제했습니다');
+                                reloadAll();
+                            } else {
+                                showToast((res && res.error) || '삭제에 실패했습니다');
+                            }
+                        });
+                    });
+                }
+            }
+
+            /* 하단 썸네일 스트립 (현재 기간대) */
+            const strip = $('pm-strip');
+            if (strip) {
+                strip.innerHTML = viewer.photos.map((ph, i) =>
+                    '<button data-pm-thumb="' + i + '" class="shrink-0 w-12 h-12 rounded-lg overflow-hidden transition" '
+                    + 'style="border:2px solid ' + (i === viewer.index ? '#fbbf24' : 'transparent') + ';opacity:' + (i === viewer.index ? '1' : '.6') + ';">'
+                    + '<img src="' + esc(mediaUrl(ph.url)) + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block;">'
+                    + '</button>'
+                ).join('');
+                strip.querySelectorAll('[data-pm-thumb]').forEach(b => {
+                    b.addEventListener('click', () => {
+                        viewer.index = Number(b.getAttribute('data-pm-thumb'));
+                        paintViewer();
+                    });
+                });
+            }
+        }
+
+        function fmtSize(bytes) {
+            const n = Number(bytes) || 0;
+            if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+            if (n >= 1024) return Math.round(n / 1024) + ' KB';
+            return n + ' B';
+        }
+
+        function viewerPrev() {
+            if (!viewer || viewer.index <= 0) return;
+            viewer.index--;
+            paintViewer();
+        }
+
+        function viewerNext() {
+            if (!viewer || viewer.index >= viewer.photos.length - 1) return;
+            viewer.index++;
+            paintViewer();
+        }
+
+        /* ---- 뷰어 조작 연결 ---- */
+        (function initViewer() {
+            $('pm-close').addEventListener('click', closeViewer);
+            $('pm-prev').addEventListener('click', viewerPrev);
+            $('pm-next').addEventListener('click', viewerNext);
+
+            /* 배경(이미지 바깥) 클릭 시 닫기 */
+            const stage = document.querySelector('#photo-modal .pm-stage');
+            if (stage) {
+                stage.addEventListener('click', ev => {
+                    if (ev.target === stage) closeViewer();
+                });
+            }
+
+            /* 스와이프 (모바일) */
+            let sx = 0, sy = 0, swiping = false;
+            const stageEl = document.querySelector('#photo-modal .pm-stage');
+            if (stageEl) {
+                stageEl.addEventListener('touchstart', ev => {
+                    if (ev.touches.length !== 1) return;
+                    sx = ev.touches[0].clientX;
+                    sy = ev.touches[0].clientY;
+                    swiping = true;
+                }, { passive: true });
+
+                stageEl.addEventListener('touchend', ev => {
+                    if (!swiping) return;
+                    swiping = false;
+                    const t = ev.changedTouches[0];
+                    const dx = t.clientX - sx;
+                    const dy = t.clientY - sy;
+                    /* 세로 스크롤/확대 제스처는 무시하고 가로로 충분히 끌었을 때만 넘깁니다. */
+                    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy)) return;
+                    if (dx < 0) viewerNext(); else viewerPrev();
+                }, { passive: true });
+            }
+
+            /* 키보드 */
+            document.addEventListener('keydown', ev => {
+                if (!viewer) return;
+                if (ev.key === 'Escape') { ev.preventDefault(); closeViewer(); return; }
+                if (ev.key === 'ArrowLeft') { ev.preventDefault(); viewerPrev(); return; }
+                if (ev.key === 'ArrowRight') { ev.preventDefault(); viewerNext(); }
+            });
+        })();
+
+        /* ============================================================
+         * 11. 도로 그리기 (관리자 전용)
+         * ============================================================ */
+        function startDrawMode(road) {
+            if (!IS_ADMIN) return;
+            cancelSiteCreateMode(true);
+            closeRoadInfo();
+            closeSitePanel();
+
+            editingRoadId = road && road.roadId ? road.roadId : 0;
+            drawMode = true;
+            draft.points = [];
+            clearDraft();
+
+            const bar = $('road-draw-bar');
+            if (!bar) return;
+
+            $('draw-title').textContent = editingRoadId ? '도로 선형 다시 그리기' : '새 도로 그리기';
+            $('draw-hint').textContent = editingRoadId
+                ? '지도를 클릭해 새 선형을 그리세요. 저장하면 기존 선형이 교체됩니다.'
+                : '지도를 클릭할 때마다 선형 점이 추가됩니다. 도로를 따라 순서대로 찍어 주세요.';
+
+            if (editingRoadId) {
+                const r = ROADS.find(x => x.roadId === editingRoadId);
+                if (r) {
+                    $('draw-name').value = r.name || '';
+                    $('draw-period').value = r.workPeriod === '미정' ? '' : (r.workPeriod || '');
+                    $('draw-connect').value = r.connectRoad || '';
+                    $('draw-color').value = r.color || '#1D4ED8';
+                }
+                $('draw-fields').classList.add('hidden');
+            } else {
+                $('draw-name').value = '';
+                $('draw-period').value = '';
+                $('draw-connect').value = '';
+                $('draw-color').value = '#1D4ED8';
+                $('draw-fields').classList.remove('hidden');
+            }
+
+            bar.classList.remove('hidden');
+            refreshDraft();
+        }
+
+        function cancelDrawMode(silent) {
+            drawMode = false;
+            editingRoadId = 0;
+            draft.points = [];
+            clearDraft();
+            hide('road-draw-bar');
+            if (!silent) showToast('도로 그리기를 취소했습니다');
+        }
+
+        /** 미리보기 레이어 제거 */
+        function clearDraft() {
+            if (draft.line) { draft.line.setMap(null); draft.line = null; }
+            (draft.markers || []).forEach(o => o.setMap(null));
+            draft.markers = [];
+        }
+
+        function addDraftPoint(lat, lng) {
+            if (!drawMode) return;
+            draft.points.push([lat, lng]);
+
+            if (!draft.line) {
+                draft.line = new kakao.maps.Polyline({
+                    path: [], strokeWeight: 6, strokeColor: $('draw-color').value || '#1D4ED8',
+                    strokeOpacity: 0.95, strokeStyle: 'solid', zIndex: 120
+                });
+                draft.line.setMap(map);
+            }
+            draft.line.setPath(toPath(draft.points));
+            draft.line.setOptions({ strokeColor: $('draw-color').value || '#1D4ED8' });
+
+            /* 점 마커 */
+            const idx = draft.points.length - 1;
+            const el = document.createElement('div');
+            el.className = 'draw-dot' + (idx === 0 ? ' is-first' : '');
+            const ov = makeOverlay(lat, lng, el, { zIndex: 130, clickable: false });
+            ov.setMap(map);
+            draft.markers.push(ov);
+
+            $('draw-count').textContent = draft.points.length + '점';
+            const save = $('draw-save');
+            if (save) save.disabled = draft.points.length < 2;
+        }
+
+        function undoDraftPoint() {
+            if (!drawMode || !draft.points.length) return;
+            draft.points.pop();
+            refreshDraft();
+        }
+
+        function refreshDraft() {
+            draft.points.forEach(() => {});
+            /* 마지막 점 마커까지 다시 그립니다. */
+            clearDraft();
+            const pts = draft.points.slice();
+            draft.points = [];
+            pts.forEach(p => addDraftPoint(p[0], p[1]));
+            $('draw-count').textContent = pts.length + '점';
+            const save = $('draw-save');
+            if (save) save.disabled = pts.length < 2;
+        }
+
+        function saveDraft() {
+            if (!draft.points.length || draft.points.length < 2) {
+                showToast('선형 점을 2개 이상 찍어 주세요');
+                return;
+            }
+            const str = draft.points.map(p => fmtCoord(p[0]) + ',' + fmtCoord(p[1])).join(';');
+
+            if (editingRoadId) {
+                adminApi('/road/points', { roadId: editingRoadId, points: str }).then(res => {
+                    if (res && res.ok) {
+                        showToast('선형을 저장했습니다 (' + res.points + '점)');
+                        cancelDrawMode(true);
+                        reloadAll();
+                    } else {
+                        showToast((res && res.error) || '저장에 실패했습니다');
+                    }
+                });
+                return;
+            }
+
+            const name = ($('draw-name').value || '').trim();
+            if (!name) {
+                showToast('도로명을 입력하세요');
+                $('draw-name').focus();
+                return;
+            }
+
+            adminApi('/road/create', {
+                name: name,
+                color: $('draw-color').value || '#1D4ED8',
+                workPeriod: ($('draw-period').value || '').trim(),
+                connectRoad: ($('draw-connect').value || '').trim(),
+                points: str
+            }).then(res => {
+                if (res && res.ok) {
+                    showToast('도로를 등록했습니다 (' + res.points + '점)');
+                    cancelDrawMode(true);
+                    reloadAll(res.roadId);
+                } else {
+                    showToast((res && res.error) || '저장에 실패했습니다');
+                }
+            });
+        }
+
+        /* ============================================================
+         * 12. 사진 지점 추가 모드 (관리자 전용)
+         * ============================================================ */
+        function startSiteCreateMode() {
+            if (!IS_ADMIN) return;
+            if (!selectedRoad) {
+                showToast('먼저 왼쪽에서 도로를 선택하세요');
+                return;
+            }
+            cancelDrawMode(true);
+            siteCreateMode = true;
+            $('site-create-hint').textContent = '"' + (selectedRoad.shortName || selectedRoad.name)
+                + '" 에 사진 지점을 추가합니다. 지도를 클릭하세요.';
+            $('site-create-name').value = '';
+            show('site-create-bar');
+            setTimeout(() => $('site-create-name').focus(), 80);
+        }
+
+        function cancelSiteCreateMode(silent) {
+            siteCreateMode = false;
+            hide('site-create-bar');
+            if (!silent) { /* 조용히 닫기 */ }
+        }
+
+        function commitSiteCreate(lat, lng) {
+            if (!selectedRoad) { cancelSiteCreateMode(true); return; }
+            const name = ($('site-create-name').value || '').trim() || '사진 지점';
+            const roadId = selectedRoad.roadId;
+
+            adminApi('/site/create', { roadId: roadId, name: name, lat: lat, lng: lng })
+                .then(res => {
+                    if (res && res.ok) {
+                        showToast('"' + name + '" 지점을 추가했습니다');
+                        cancelSiteCreateMode(true);
+                        reloadAll();
+                    } else {
+                        showToast((res && res.error) || '지점 추가에 실패했습니다');
+                    }
+                });
+        }
+
+        /* ============================================================
+         * 13. 다시 불러오기
+         * ============================================================ */
+        function reloadAll(focusRoadId) {
+            const keepKey = selectedRoad ? roadKey(selectedRoad) : '';
+            const keepSiteId = selectedSite ? selectedSite.site.siteId : 0;
+
+            loadRoads().then(data => {
+                let target = null;
+                const wantId = focusRoadId || FOCUS_ROAD_ID;
+
+                if (wantId) {
+                    target = ROADS.find(r => r.roadId === wantId) || null;
+                }
+                if (!target && keepKey) {
+                    target = findRoadByKey(keepKey);
+                }
+
+                selectedRoad = target || null;
+                renderRoads();
+
+                if (target) {
+                    const pts = (target.path || []).slice();
+                    (target.sites || []).forEach(s => pts.push([s.lat, s.lng]));
+                    fitToPoints(pts, 80);
+                    openRoadInfo(target);
+
+                    if (keepSiteId) {
+                        const site = (target.sites || []).find(s => s.siteId === keepSiteId);
+                        if (site) openSitePanel(target, site);
+                    }
+                } else if (data && data.center) {
+                    map.setCenter(toLatLng(data.center.lat, data.center.lng));
+                    map.setLevel(7);
+                }
+            }).catch(err => {
+                showToast('도로 정보를 불러오지 못했습니다');
+                console.warn('[road] load failed', err);
+            });
+        }
+
+        /* ============================================================
+         * 14. 모바일: 지도만 보기
+         * ============================================================ */
+        const MAPONLY_KEY = 'iw_road_maponly_v1';
+
+        function setMapOnly(on) {
+            document.documentElement.classList.toggle('iw-maponly', !!on);
+            try { localStorage.setItem(MAPONLY_KEY, on ? '1' : '0'); } catch (e) { /* 무시 */ }
+            setTimeout(() => {
+                if (!map) return;
+                const c = map.getCenter();
+                map.setCenter(c);
+                map.relayout();
+            }, 60);
+        }
+
+        function isMapOnly() {
+            return document.documentElement.classList.contains('iw-maponly');
+        }
+
+        /* ============================================================
+         * 15. 카카오 SDK 로더
+         *   autoload=false + kakao.maps.load(cb) 가 동적 주입의 정석입니다.
+         *   실패 시 기본(autoload) 방식으로 한 번 더 시도합니다.
+         * ============================================================ */
+        const keyGateEl = $('key-gate');
+        const gateKeyEl = $('gate-key');
+        const gateStatusEl = $('gate-status');
+
+        const KAKAO_SDK_VARIANTS = [
+            { label: 'autoload=false', query: '&autoload=false' },
+            { label: '자동 로드(기본)', query: '' }
+        ];
+
+        const kakaoLoadState = { attempts: [], failed: false };
+
+        function setGateStatus(msg, type) {
+            if (!gateStatusEl) return;
+            gateStatusEl.textContent = msg || '';
+            gateStatusEl.className = 'mt-2 text-[10px] font-semibold min-h-[16px] leading-tight '
+                + (type === 'error' ? 'text-rose-600' : (type === 'ok' ? 'text-emerald-600' : 'text-amber-700'));
+        }
+
+        function showKeyGate(msg, type) {
+            if (!keyGateEl) return;
+            keyGateEl.classList.remove('hidden');
+            keyGateEl.classList.add('flex');
+            const stored = (KAKAO_APP_KEY || localStorage.getItem(KAKAO_KEY_STORE) || '').trim();
+            if (gateKeyEl && stored && !gateKeyEl.value) gateKeyEl.value = stored;
+            setGateStatus(msg || '', type || 'info');
+            setTimeout(() => { if (gateKeyEl) gateKeyEl.focus(); }, 60);
+        }
+
+        function hideKeyGate() {
+            if (!keyGateEl) return;
+            keyGateEl.classList.add('hidden');
+            keyGateEl.classList.remove('flex');
+        }
+
+        function kakaoSdkUrl(key, query) {
+            return 'https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + encodeURIComponent(key) + (query || '');
+        }
+
+        function removeKakaoScripts() {
+            const nodes = document.querySelectorAll('script[data-iw-kakao-sdk]');
+            for (let i = 0; i < nodes.length; i++) {
+                const n = nodes[i];
+                if (n.parentNode) n.parentNode.removeChild(n);
+            }
+            try {
+                if (window.kakao && window.kakao.maps) delete window.kakao;
+            } catch (err) { /* 삭제 불가하면 그대로 진행 */ }
+        }
+
+        function loadScriptOnce(url, timeoutMs) {
+            return new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = url;
+                script.async = true;
+                script.setAttribute('data-iw-kakao-sdk', '1');
+
+                let settled = false;
+                const finish = (fn, arg) => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    fn(arg);
+                };
+                const timer = setTimeout(() => finish(reject, new Error('응답 없음')), timeoutMs || 15000);
+
+                script.onload = () => {
+                    if (window.kakao && window.kakao.maps) finish(resolve);
+                    else finish(reject, new Error('kakao 객체 없음'));
+                };
+                script.onerror = () => finish(reject, new Error('HTTP 거부(도메인 미등록 의심)'));
+
+                document.head.appendChild(script);
+            });
+        }
+
+        function waitMapsLoadCallback() {
+            if (!(window.kakao && window.kakao.maps)) return Promise.reject(new Error('kakao 객체 없음'));
+            if (typeof window.kakao.maps.load !== 'function') return Promise.resolve();
+            return new Promise((resolve, reject) => {
+                let settled = false;
+                const finish = (fn, arg) => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    fn(arg);
+                };
+                const timer = setTimeout(() => finish(reject, new Error('maps.load 콜백 시간초과')), 15000);
+                try {
+                    window.kakao.maps.load(() => finish(resolve));
+                } catch (err) {
+                    finish(reject, err);
+                }
+            });
+        }
+
+        function waitForMapClass(timeoutMs) {
+            return new Promise((resolve, reject) => {
+                const deadline = Date.now() + (timeoutMs || 15000);
+                const tick = () => {
+                    if (window.kakao && window.kakao.maps && window.kakao.maps.Map) { resolve(); return; }
+                    if (Date.now() > deadline) { reject(new Error('kakao.maps.Map 준비 안 됨')); return; }
+                    setTimeout(tick, 120);
+                };
+                tick();
+            });
+        }
+
+        function isMapReady() {
+            return !!(window.kakao && window.kakao.maps && window.kakao.maps.Map);
+        }
+
+        function loadKakaoSdk(key) {
+            if (isMapReady()) return Promise.resolve();
+            kakaoLoadState.attempts = [];
+
+            const tryVariant = (i) => {
+                if (i >= KAKAO_SDK_VARIANTS.length) {
+                    return Promise.reject(new Error('모든 SDK 요청 실패'));
+                }
+                const variant = KAKAO_SDK_VARIANTS[i];
+                removeKakaoScripts();
+
+                return loadScriptOnce(kakaoSdkUrl(key, variant.query), 12000)
+                    .then(() => waitMapsLoadCallback().catch(() => {}))
+                    .then(() => waitForMapClass(12000))
+                    .then(() => {
+                        if (!isMapReady()) throw new Error('kakao.maps.Map 없음');
+                        kakaoLoadState.attempts.push(variant.label + ' → 성공');
+                    })
+                    .catch(err => {
+                        const why = (err && err.message) ? err.message : String(err);
+                        kakaoLoadState.attempts.push(variant.label + ' → 실패: ' + why);
+                        return tryVariant(i + 1);
+                    });
+            };
+
+            return tryVariant(0);
+        }
+
+        /* ============================================================
+         * 16. 지도 초기화
+         * ============================================================ */
+        function initApp() {
+            if (appStarted) return;
+            appStarted = true;
+
+            mapEl = $('map');
+            mapEl.style.visibility = 'visible';
+
+            map = new kakao.maps.Map(mapEl, {
+                center: toLatLng(37.5455, 126.8560),
+                level: 7
+            });
+            map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
+            map.setZoomable(true);
+
+            /* 지도 클릭 — 모드에 따라 분기 */
+            kakao.maps.event.addListener(map, 'click', mouseEvent => {
+                const ll = mouseEvent.latLng;
+                const lat = ll.getLat();
+                const lng = ll.getLng();
+
+                if (drawMode) { addDraftPoint(lat, lng); return; }
+                if (siteCreateMode) { commitSiteCreate(lat, lng); return; }
+
+                /* 일반 모드: 지도를 누르면 열린 패널을 닫습니다. */
+                closeRoadInfo();
+                closeSitePanel();
+            });
+
+            /* 더블클릭 — 그리기 중에는 점이 겹쳐 찍히지 않도록 막습니다. */
+            kakao.maps.event.addListener(map, 'dblclick', () => {
+                if (drawMode || siteCreateMode) return;
+            });
+
+            /* 지도 이동 시 열린 패널을 닫습니다 (모바일에서 가림 방지). */
+            kakao.maps.event.addListener(map, 'dragstart', () => {
+                if (drawMode || siteCreateMode) return;
+            });
+
+            /* 첫 로딩 후 데이터 */
+            reloadAll();
+        }
+
+        /* ============================================================
+         * 17. 상단 버튼 / 패널 이벤트
+         * ============================================================ */
+        (function initToolbar() {
+            const btnDraw = $('btn-draw-road');
+            if (btnDraw) btnDraw.addEventListener('click', () => {
+                if (drawMode) { cancelDrawMode(); } else { startDrawMode(null); }
+            });
+
+            const btnSite = $('btn-add-site');
+            if (btnSite) btnSite.addEventListener('click', () => {
+                if (siteCreateMode) { cancelSiteCreateMode(); } else { startSiteCreateMode(); }
+            });
+
+            const btnFit = $('btn-fit-bounds');
+            if (btnFit) btnFit.addEventListener('click', () => {
+                const all = [];
+                ROADS.forEach(r => (r.path || []).forEach(p => all.push(p)));
+                if (selectedRoad) {
+                    const pts = (selectedRoad.path || []).slice();
+                    (selectedRoad.sites || []).forEach(s => pts.push([s.lat, s.lng]));
+                    fitToPoints(pts.length ? pts : all, 80);
+                } else {
+                    fitToPoints(all, 70);
+                }
+            });
+
+            const btnMapOnly = $('btn-maponly');
+            if (btnMapOnly) btnMapOnly.addEventListener('click', () => setMapOnly(!isMapOnly()));
+            const restore = $('maponly-restore');
+            if (restore) restore.addEventListener('click', () => setMapOnly(false));
+
+            /* 지도 종류 */
+            document.querySelectorAll('.mapstyle-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const style = btn.getAttribute('data-mapstyle');
+                    if (style === 'skyview') map.setMapTypeId(kakao.maps.MapTypeId.SKYVIEW);
+                    else if (style === 'hybrid') map.setMapTypeId(kakao.maps.MapTypeId.HYBRID);
+                    else map.setMapTypeId(kakao.maps.MapTypeId.ROADMAP);
+
+                    document.querySelectorAll('.mapstyle-btn').forEach(b => {
+                        b.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+                    });
+                    btn.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
+                });
+            });
+        })();
+
+        (function initPanels() {
+            const rc = $('road-info-close');
+            if (rc) rc.addEventListener('click', closeRoadInfo);
+            const sc = $('site-close');
+            if (sc) sc.addEventListener('click', closeSitePanel);
+
+            /* 도로 그리기 바 */
+            const dClose = $('draw-close');
+            if (dClose) dClose.addEventListener('click', () => cancelDrawMode());
+            const dUndo = $('draw-undo');
+            if (dUndo) dUndo.addEventListener('click', undoDraftPoint);
+            const dClear = $('draw-clear');
+            if (dClear) dClear.addEventListener('click', () => {
+                draft.points = [];
+                clearDraft();
+                $('draw-count').textContent = '0점';
+                $('draw-save').disabled = true;
+            });
+            const dSave = $('draw-save');
+            if (dSave) { dSave.disabled = true; dSave.addEventListener('click', saveDraft); }
+            const dColor = $('draw-color');
+            if (dColor) dColor.addEventListener('input', () => {
+                if (draft.line) draft.line.setOptions({ strokeColor: dColor.value });
+            });
+
+            /* 사진 지점 추가 바 */
+            const sClose = $('site-create-close');
+            if (sClose) sClose.addEventListener('click', () => cancelSiteCreateMode());
+            const sGo = $('site-create-go');
+            if (sGo) sGo.addEventListener('click', () => {
+                showToast('지도를 클릭해 지점 위치를 지정하세요');
+                setTimeout(() => { if (map) map.setCursor('crosshair'); }, 30);
+            });
+        })();
+
+        /* ESC — 모드/패널 닫기 */
+        document.addEventListener('keydown', ev => {
+            if (ev.key !== 'Escape') return;
+            if (viewer) return;   /* 뷰어는 자체 핸들러가 처리 */
+            if (keyGateEl && !keyGateEl.classList.contains('hidden')) return;
+            if (siteCreateMode) { ev.preventDefault(); cancelSiteCreateMode(); return; }
+            if (drawMode) { ev.preventDefault(); cancelDrawMode(); return; }
+            closeSitePanel();
+            closeRoadInfo();
+        });
+
+        /* ============================================================
+         * 18. 부트스트랩
+         * ============================================================ */
+        function startWithKey(key) {
+            hideKeyGate();
+            setGateStatus('지도를 불러오는 중…', 'info');
+
+            loadKakaoSdk(key)
+                .then(() => {
+                    hideKeyGate();
+                    initApp();
+                })
+                .catch(err => {
+                    kakaoLoadState.failed = true;
+                    const detail = (kakaoLoadState.attempts || []).join('\n');
+                    console.warn('[road] kakao sdk load failed', err, detail);
+                    showKeyGate('지도를 불러오지 못했습니다. 키와 등록 도메인을 확인하세요.', 'error');
+                });
+        }
+
+        (function initMapOnly() {
+            let saved = false;
+            try { saved = localStorage.getItem(MAPONLY_KEY) === '1'; } catch (e) { /* 무시 */ }
+            if (saved) setMapOnly(true);
+        })();
+
+        $('gate-start').addEventListener('click', () => {
+            const key = (gateKeyEl.value || '').trim();
+            if (!key) { setGateStatus('JavaScript 키를 입력하세요.', 'error'); return; }
+            if (key.length < 20) { setGateStatus('키가 너무 짧습니다. 전체 키를 붙여넣었는지 확인하세요.', 'error'); return; }
+
+            const prev = (localStorage.getItem(KAKAO_KEY_STORE) || '').trim();
+            try { localStorage.setItem(KAKAO_KEY_STORE, key); } catch (err) { /* 무시 */ }
+
+            if (prev && prev !== key) { window.location.reload(); return; }
+            if (appStarted) { hideKeyGate(); return; }
+            startWithKey(key);
+        });
+
+        $('gate-clear').addEventListener('click', () => {
+            try { localStorage.removeItem(KAKAO_KEY_STORE); } catch (err) { /* 무시 */ }
+            if (gateKeyEl) gateKeyEl.value = '';
+            setGateStatus('저장된 키를 지웠습니다. 새 키를 입력하고 [지도 시작]을 누르세요.', 'info');
+        });
+
+        window.addEventListener('load', () => {
+            const key = (KAKAO_APP_KEY || localStorage.getItem(KAKAO_KEY_STORE) || '').trim();
+            if (!key) {
+                showKeyGate('카카오 JavaScript 키를 입력하면 지도가 시작됩니다.', 'info');
+                return;
+            }
+            startWithKey(key);
+        });
+    </script>
+</body>
+</html>

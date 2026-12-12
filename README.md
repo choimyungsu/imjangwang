@@ -24,6 +24,9 @@
 | `/apt` | **시세** — 인천광역시 검단구 아파트 목록 (아파트명 / 최근 매매값 / 타입(평형) / 거래일자, **최신 거래순**) + 지역 필터 |
 | `/apt/{id}` | **시세 상세** — 최근 매매 요약, 매매·전세 월평균가 추이 차트(24개월), 거래 건수 차트, 12개월 통계, 전세가율, 자동 분석, 평형별 시세, 최근 매매·전세 실거래 |
 | `/network` | **전철노선보기** — 카카오 지도 기반 노선 시뮬레이터. 노선은 **DB에서 로드**(`/api/metro/lines`), 하단 칩으로 **전체 보기 / 선택한 노선만 보기** 전환(선택은 브라우저에 저장). 노선 그리기·구간 추가·역 편집·시뮬레이션 유지. 키는 서버 설정 파일(`network.properties`)에서 읽어 주입 |
+| `/road` | **도로보기** — 카카오 지도 기반 공사 도로 화면. 도로 선형(2겹 폴리라인)·사진 지점 마커를 DB에서 로드(`/api/road/roads`). 도로를 고르면 그 도로만 확대, 정보 패널에 **도로명·공사기간·접속도로·시행사** 표시. 사진은 **기간대별 그룹**으로 묶여 썸네일로 보이고, 누르면 **전체 화면 뷰어**(←/→·스와이프·ESC, 모바일 46px 버튼·안전영역) |
+| `/road/{id}` | 특정 도로만 열기 (비공개·없는 도로는 전체 보기로) |
+| `/api/road/roads` | **도로 공개 API** (JSON, no-store) — 공개 도로의 선형 좌표·지점·기간대별 사진 |
 | `/api/metro/lines?ids=` | **전철노선 공개 API** (JSON, no-store) — 공개 노선·역·환승·구간곡선·장래연장 좌표. `ids=1,3` 로 특정 노선만 조회 가능 |
 | `/sitemap.xml`, `/robots.txt` | SEO (관리자 영역 자동 제외) |
 | `/media/{yyyy}/{MM}/{file}` | 업로드 파일 서빙 (Range 지원, 웹루트 밖 저장) |
@@ -39,6 +42,8 @@
 | `/admin/categories/new`, `/edit?id=` | 카테고리 등록·수정 (상위 지정 시 depth 자동 계산, 슬러그 자동 생성) |
 | `/admin/metro` | **전철노선 관리** — 등록 노선 목록 (순서 일괄 저장, 공개/비공개 전환, 삭제) |
 | `/admin/metro/new`, `/edit?id=` | 전철노선 등록·수정 — 기본정보·색상·방향표기·장래연장 + **역 목록 텍스트(파이프 구분)**, 저장 시 역·환승·구간곡선·연장좌표 함께 교체 |
+| `/admin/road` | **도로 관리** — 등록 도로 목록 (지점/사진 수·선형 점수·공개/비공개 전환·삭제, 지도 바로가기) |
+| `/admin/road/new`, `/edit?id=` | 도로 등록·수정 — 도로명·짧은이름·도로코드·정렬·대표색/테두리색·**공사기간(날짜 또는 직접표기)**·접속도로·시행사·설명·공개. 수정 화면에는 지점·기간대·사진 수 요약 표시 |
 | `/admin/settings` | 사이트 설정 + 비밀번호 변경 |
 | `/admin/upload` | 파일 업로드 API (AJAX, JSON 응답) |
 
@@ -102,7 +107,7 @@
 
 ## 2. 데이터 구조
 
-**21개 테이블** (`iw_` 접두사, utf8mb4) — 기존 11개 + 시세 2개 + 전철노선 8개
+**25개 테이블** (`iw_` 접두사, utf8mb4) — 기존 11개 + 시세 2개 + 전철노선 8개 + 도로 4개
 
 | 테이블 | 역할 |
 |---|---|
@@ -127,6 +132,10 @@
 | `iw_metro_route` | **전철노선** — 운행 계통(분기). Y자 노선의 갈래 1개 (코드·이름·배지·대표여부) |
 | `iw_metro_route_station` | **전철노선** — 계통이 지나는 역 순서 (역은 중복 저장하지 않고 순서만) |
 | `iw_metro_route_path` | **전철노선** — 계통 구간 곡선 제어점 (선택. 없으면 역 좌표로 곡선 생성) |
+| `iw_road` | **도로** — 도로 마스터 (코드(UK)·도로명·짧은이름·대표색/테두리색·공사시작/종료일·공사기간 표기·접속도로·시행사·정렬·공개/삭제) |
+| `iw_road_point` | **도로** — 지도에 그린 선형 좌표 (점 순서·위경도, FK CASCADE) |
+| `iw_road_site` | **도로** — 사진 매핑 지점 (지점코드 P01…·이름·위경도·주소·접속도로·정렬, FK CASCADE) |
+| `iw_road_photo` | **도로** — 현장 사진 (지점·도로 FK CASCADE, **기간대 `period_label`**·촬영일·설명·파일경로·원본명·MIME·용량·정렬) |
 
 **업로드 파일**: DB에는 상대경로만 저장. 실제 파일은 `upload.base.dir` (권장: 웹루트 밖) → 재배포 시에도 보존.
 
@@ -234,6 +243,27 @@ b|김포~수서|G02,G03,G04,G05,G06,G08|B
 | POST | `/admin/metro/map/segment/points` | **선로 조정** `{lineId, segmentIndex, points:"위도,경도;…"}` (빈 값이면 직선 복원) |
 | POST | `/admin/metro/map/branch` | `{lineId, stationId, side:"tail"\|"head"}` |
 | POST | `/admin/metro/map/kakao` | `{key}` 또는 `{mode:"clear"}` |
+
+### 🛣️ 도로 지도 편집 API (`/admin/road/map/*`, 관리자 전용)
+
+| METHOD | 경로 | 설명 |
+|---|---|---|
+| GET | `/admin/road/map/roads` | 관리자용 도로 JSON (roadId·siteId·photoId 포함) |
+| GET | `/admin/road/map/site/photos?siteId=` | 한 지점의 사진 JSON |
+| POST | `/admin/road/map/road/create` | **지도에서 도로 생성** `{name, color, workPeriod, connectRoad, points:"위도,경도;…"}` |
+| POST | `/admin/road/map/road/meta` | 도로 정보 수정 `{roadId, name, shortName, workPeriod, connectRoad, contractor, description, workStart, workEnd}` |
+| POST | `/admin/road/map/road/points` | **선형 다시 그리기** `{roadId, points:"위도,경도;…"}` |
+| POST | `/admin/road/map/road/delete` | 도로 삭제(소프트) `{roadId}` |
+| POST | `/admin/road/map/site/create` | 사진 지점 추가 `{roadId, name, lat, lng, address, connectRoad}` (코드 P01… 자동) |
+| POST | `/admin/road/map/site/update` | 지점 수정 `{siteId, name, lat, lng, address, connectRoad}` |
+| POST | `/admin/road/map/site/move` | **마커 드래그** `{siteId, lat, lng}` |
+| POST | `/admin/road/map/site/delete` | 지점 삭제 `{siteId}` (사진 파일도 물리 삭제) |
+| POST | `/admin/road/map/photo/update` | 사진 기간대·촬영일·설명 수정 `{photoId, period, takenAt, caption}` |
+| POST | `/admin/road/map/photo/delete` | 사진 삭제 `{photoId}` (파일도 삭제) |
+| POST | `/admin/road/photo/upload` | **사진 여러 장 업로드** (multipart) — `siteId`, `period`(기간대), `takenAt`, `caption`, `files`(복수) |
+
+도로 사진은 `iw_content_file` 을 쓰지 않고 **전용 `iw_road_photo`** 에 저장합니다(콘텐츠 첨부와 섞이지 않고, 지점 삭제 시 DB CASCADE + 파일 물리 삭제).
+업로드 파일은 `road/yyyy/MM/uuid.ext` 로 저장되고 `/media/...` 로 서빙됩니다.
 
 지도 편집은 노선 전체를 다시 쓰지 않고 **역 1줄만 갱신**하므로 역 ID 가 유지되고
 계통(분기) 정의가 CASCADE 로 지워지지 않습니다.
@@ -392,7 +422,8 @@ imjangwang/
         ├── index.jsp                  # → /home 포워딩
         ├── assets/{css,js,images}
         └── WEB-INF/views/{common,home,category,content,search,apt,admin,error}
-            └── network/network-kakao.html   # 전철노선보기 원본 (서블릿이 키 주입 후 서빙)
+            ├── network/network-kakao.html   # 전철노선보기 원본 (서블릿이 키 주입 후 서빙)
+            └── network/road-kakao.html      # 도로보기 원본 (서블릿이 키·관리자 정보 주입 후 서빙)
 ```
 
 ---

@@ -30,6 +30,7 @@
       <a href="<c:out value='${ctx}'/>/admin/contents" class="${activeMenu eq 'contents' ? 'is-active' : ''}">콘텐츠 관리</a>
       <a href="<c:out value='${ctx}'/>/admin/categories" class="${activeMenu eq 'categories' ? 'is-active' : ''}">카테고리 관리</a>
       <a href="<c:out value='${ctx}'/>/admin/metro" class="${activeMenu eq 'metro' ? 'is-active' : ''}">전철노선 관리</a>
+      <a href="<c:out value='${ctx}'/>/admin/road" class="${activeMenu eq 'road' ? 'is-active' : ''}">도로 관리</a>
       <a href="<c:out value='${ctx}'/>/admin/settings" class="${activeMenu eq 'settings' ? 'is-active' : ''}">사이트 설정</a>
       <a href="<c:out value='${ctx}'/>/" target="_blank" rel="noopener">사이트 보기 &#8599;</a>
       <a href="<c:out value='${ctx}'/>/admin/logout">로그아웃</a>
