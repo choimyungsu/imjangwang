@@ -174,6 +174,28 @@
         html.iw-guest #coord-editor,
         html.iw-guest #undo-chip,
         html.iw-guest #admin-add-bar { display: none !important; }
+
+        /* 모바일 "지도만 보기" — 패널을 숨겨 실제 지도 영역을 넓힙니다. */
+        html.iw-maponly #top-dock,
+        html.iw-maponly #bottom-dock,
+        html.iw-maponly #coord-editor,
+        html.iw-maponly #draw-panel,
+        html.iw-maponly #append-panel,
+        html.iw-maponly #station-card,
+        html.iw-maponly #admin-add-bar,
+        html.iw-maponly #toast { display: none !important; }
+
+        /* 지도만 보기 상태에서 다시 꺼내는 버튼 */
+        #maponly-restore { display: none; }
+        html.iw-maponly #maponly-restore { display: flex; }
+
+        /* 상단 전광판 접기 (모바일에서 세로 공간 확보) */
+        #dashboards.is-collapsed { display: none; }
+
+        @media (max-width: 767px) {
+            /* 모바일: 전광판 높이를 줄여 지도가 더 보이게 합니다. */
+            #dashboards { max-height: 22vh; }
+        }
     </style>
 
     <!-- 권한 판별: 관리자가 아니면 편집 UI를 처음부터 숨깁니다. -->
@@ -194,7 +216,7 @@
     <div id="map"></div>
 
     <!-- 상단 헤더 & 노선별 실시간 전광판 -->
-    <div class="fixed top-2 left-2 right-2 md:top-3 md:left-3 md:right-3 z-[1000] flex flex-col md:flex-row items-stretch md:items-start justify-between gap-2 pointer-events-none">
+    <div id="top-dock" class="fixed top-2 left-2 right-2 md:top-3 md:left-3 md:right-3 z-[1000] flex flex-col md:flex-row items-stretch md:items-start justify-between gap-2 pointer-events-none">
 
         <!-- 좌측: 타이틀 + 노선 전광판 -->
         <div class="glass-dark text-white rounded-2xl p-2.5 md:p-3 pointer-events-auto w-full md:max-w-[360px] shadow-2xl">
@@ -243,6 +265,11 @@
 
             <button id="btn-fit-bounds" title="전체 노선 한눈에 보기" class="p-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 shadow-sm transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+            </button>
+
+            <!-- 모바일: 패널을 숨겨 지도를 크게 보기 -->
+            <button id="btn-maponly" title="패널을 숨기고 지도만 크게 보기" class="p-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 shadow-sm transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V5a1 1 0 011-1h4M20 9V5a1 1 0 00-1-1h-4M4 15v4a1 1 0 001 1h4M20 15v4a1 1 0 01-1 1h-4"/></svg>
             </button>
 
             <div class="flex items-center bg-slate-200/85 rounded-xl p-0.5 text-[11px] font-bold text-slate-700" title="카카오 지도 종류">
@@ -372,7 +399,7 @@
     </div>
 
     <!-- 하단: 노선 탭 + 선택 노선 타임라인 -->
-    <div class="fixed bottom-2 left-2 right-2 md:bottom-3 md:left-3 md:right-3 z-[1000] pointer-events-none flex justify-center">
+    <div id="bottom-dock" class="fixed bottom-2 left-2 right-2 md:bottom-3 md:left-3 md:right-3 z-[1000] pointer-events-none flex justify-center">
         <div class="glass-panel rounded-2xl px-2.5 py-1.5 md:px-3.5 md:py-2 pointer-events-auto max-w-4xl w-full shadow-2xl">
             <div id="line-filter" class="flex items-center gap-1 overflow-x-auto no-scrollbar mb-1 pb-1.5 border-b border-slate-200/70"></div>
             <div class="flex items-center justify-between gap-2 mb-1">
@@ -425,6 +452,12 @@
             <div id="editor-hint" class="mt-1.5 text-[10px] text-amber-700 font-semibold min-h-[14px]"></div>
         </div>
     </div>
+
+    <!-- 지도만 보기 상태에서 다시 패널 꺼내기 -->
+    <button id="maponly-restore" title="패널 다시 보기" class="fixed right-2 bottom-2 z-[1520] items-center gap-1 px-3 py-2 rounded-xl bg-slate-900/95 text-white text-[11px] font-black shadow-2xl border border-white/20 active:scale-95 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V5a1 1 0 011-1h4M20 9V5a1 1 0 00-1-1h-4M4 15v4a1 1 0 001 1h4M20 15v4a1 1 0 01-1 1h-4"/></svg>
+        패널 보기
+    </button>
 
     <!-- 역 추가 모드 안내 (관리자 전용 · 아이콘 없이 모드일 때만 표시) -->
     <div id="admin-add-bar" class="hidden fixed left-1/2 -translate-x-1/2 top-[70px] z-[1470] pointer-events-none">
@@ -1001,6 +1034,11 @@
 
         function setTrail(line, coords) {
             if (!line.layers || !line.layers.trail) return;
+            /* 숨긴 노선의 잔상(주행 궤적)이 다시 그려지지 않도록 막습니다. */
+            if (!isLineVisible(visKey(line))) {
+                line.layers.trail.setMap(null);
+                return;
+            }
             setLinePath(line.layers.trail, coords);
         }
 
@@ -1439,8 +1477,9 @@
                 addBasePolyline(existingLineCoords(entry), { weight: entry.weight, color: entry.color, opacity: 0.42 });
             });
 
-            // 4) 장래 연장 점선
+            // 4) 장래 연장 점선 — 숨긴 노선은 그리지 않습니다(잔상 방지)
             LINES.forEach(line => {
+                if (!isLineVisible(visKey(line))) return;
                 if (!line.future || !Array.isArray(line.future.offsets) || line.future.offsets.length < 2) return;
 
                 const anchorSt = (line.future.anchor === 'first')
@@ -1946,6 +1985,9 @@
         }
 
         function applyStationCoords(line, idx, lat, lng, save, light) {
+            /* 역 좌표 변경은 관리자만 가능합니다 (드래그·더블클릭·좌표입력 공통 경로). */
+            if (!IS_ADMIN) return false;
+            if (!line || !line.stations || !line.stations[idx]) return false;
             const progress = currentSegmentProgress(line);
             setStationModelCoords(line, idx, lat, lng);
             rebuildTrackGeometry(line, progress, !!light);
@@ -2095,6 +2137,10 @@
                 mk.setVisible(on && !shared);
             });
             if (line.handles) line.handles.forEach(h => h.marker.setMap(null));
+            /* 주행 궤적(trail)은 경로를 비워야 잔상이 남지 않습니다. */
+            if (!on && line.layers && line.layers.trail) {
+                try { line.layers.trail.setPath([]); } catch (e) { /* 무시 */ }
+            }
             Object.keys(line.layers || {}).forEach(k => {
                 if (line.layers[k]) line.layers[k].setMap(on ? map : null);
             });
@@ -2726,6 +2772,10 @@
         }
 
         function appendStationToUserLine(line) {
+            if (!IS_ADMIN) {
+                showToast('역 추가는 관리자만 할 수 있습니다');
+                return;
+            }
             if (!line || !line.isUser) {
                 showToast('사용자 노선에서만 역을 추가할 수 있습니다');
                 return;
@@ -3018,6 +3068,34 @@
             const name = typed || `사용자 노선 ${userCount}`;
             const palette = nextUserColor();
             const id = 'user_' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+
+            /* 관리자는 서버(DB)에 바로 저장합니다. 저장 후 새로고침해 DB 노선으로 다시 그립니다. */
+            if (IS_ADMIN) {
+                const payload = draft.points
+                    .map(p => (p.name || '').replace(/[;@]/g, ' ') + '@' + Number(p.lat).toFixed(6) + '@' + Number(p.lng).toFixed(6))
+                    .join(';');
+
+                if (drawFinishBtn) drawFinishBtn.disabled = true;
+                setDrawHint('서버에 저장하는 중입니다…', 'info');
+
+                adminApi('/line/create', {
+                    name: name,
+                    color: palette.color,
+                    colorDark: palette.colorDark,
+                    stations: payload
+                }).then(res => {
+                    if (drawFinishBtn) drawFinishBtn.disabled = false;
+                    if (!res.ok) {
+                        setDrawHint(res.error || '서버 저장에 실패했습니다', 'warn');
+                        showToast(res.error || '노선 저장 실패');
+                        return;
+                    }
+                    exitDrawMode(true);
+                    drawNameEl.value = '';
+                    adminReload((res.name || name) + ' 노선을 DB에 저장했습니다 (' + res.stations + '역)');
+                });
+                return;
+            }
 
             const cfg = userCfgFromEntry({
                 id,
@@ -3787,6 +3865,41 @@
             targets.forEach(l => { (l.coords || []).forEach(c => all.push(c)); });
             if (all.length) fitToCoords(all, 11);
         });
+
+        /* ============================================================
+         * 모바일: 패널 숨기고 지도만 크게 보기
+         *   상단 전광판 / 하단 탭 / 편집 패널을 모두 숨겨
+         *   실제 지도 영역을 최대한 넓힙니다.
+         * ============================================================ */
+        const MAPONLY_KEY = 'iw_metro_maponly_v1';
+
+        function setMapOnly(on) {
+            document.documentElement.classList.toggle('iw-maponly', !!on);
+            try { localStorage.setItem(MAPONLY_KEY, on ? '1' : '0'); } catch (e) { /* 무시 */ }
+            closeStationCard();
+            /* 카카오맵은 컨테이너 크기 변화를 자동 감지하지 못하므로 다시 그리게 합니다. */
+            setTimeout(() => {
+                if (!map) return;
+                const c = map.getCenter();
+                map.setCenter(c);
+                map.relayout();
+            }, 60);
+        }
+
+        function isMapOnly() {
+            return document.documentElement.classList.contains('iw-maponly');
+        }
+
+        (function initMapOnly() {
+            const btn = document.getElementById('btn-maponly');
+            const restore = document.getElementById('maponly-restore');
+            let saved = false;
+            try { saved = localStorage.getItem(MAPONLY_KEY) === '1'; } catch (e) { /* 무시 */ }
+            if (saved) setMapOnly(true);
+
+            if (btn) btn.addEventListener('click', () => setMapOnly(!isMapOnly()));
+            if (restore) restore.addEventListener('click', () => setMapOnly(false));
+        })();
 
         document.querySelectorAll('.mapstyle-btn').forEach(btn => {
             btn.addEventListener('click', () => {

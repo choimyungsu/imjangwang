@@ -209,6 +209,7 @@ b|김포~수서|G02,G03,G04,G05,G06,G08|B
 
 | 기능 | 조작 |
 |---|---|
+| **신규 노선 그리기 → DB 저장** | [역 찍기] → 지도 클릭으로 역 추가 → 이름 입력 → **[노선 완성]** → 서버(DB)에 즉시 저장 후 새로고침 |
 | 역 위치 변경 | 역 클릭 → [위치 편집 (끌기 · 더블클릭)] → 마커 끌기 / 지도 더블클릭 / 좌표 입력 → [저장] |
 | 역 이름 변경 | 역 클릭 → [위치 편집] → 이름 입력 → [변경] |
 | 역 신규 생성 | 역 클릭 → [이 역 뒤에 역 추가] → 지도 클릭 → 이름 입력 |
@@ -224,6 +225,7 @@ b|김포~수서|G02,G03,G04,G05,G06,G08|B
 | Method | Path | 설명 |
 |---|---|---|
 | GET | `/admin/metro/map/lines` | 관리자용 노선 JSON (역 `sid`·계통 `rid`·`routeIds` 포함) |
+| POST | `/admin/metro/map/line/create` | **신규 노선 생성** `{name, color, colorDark, stations:"이름@위도@경도;…"}` |
 | POST | `/admin/metro/map/station/move` | `{stationId, lat, lng}` |
 | POST | `/admin/metro/map/station/rename` | `{stationId, name}` |
 | POST | `/admin/metro/map/station/create` | `{lineId, afterStationId, lat, lng, name}` |
@@ -234,6 +236,29 @@ b|김포~수서|G02,G03,G04,G05,G06,G08|B
 
 지도 편집은 노선 전체를 다시 쓰지 않고 **역 1줄만 갱신**하므로 역 ID 가 유지되고
 계통(분기) 정의가 CASCADE 로 지워지지 않습니다.
+
+**서버 이중 방어** — `/admin/metro/map/*` 는 `AdminAuthFilter`(관리자 세션) + `CsrfFilter` 가
+먼저 막고, 서블릿에서도 `adminId(req) <= 0` 이면 `401` 을 돌려줍니다.
+화면에서는 `applyStationCoords()` / `appendStationToUserLine()` / `enterEditMode()` /
+`enterDrawMode()` 모두 `IS_ADMIN` 가드로 진입 자체를 막습니다.
+
+### 👁️ 노선 표시/숨김 — 잔상 없이
+
+하단 칩에서 노선을 끄면 그 노선의 **모든 레이어**가 지도에서 내려갑니다.
+
+- 본선·글로우·점선(`glow`/`main`/`dash`) → `setMap(null)`
+- **주행 궤적(`trail`)** → 경로를 `[]` 로 비우고 `setMap(null)` (애니메이션 프레임이 다시 그리지 못하도록 `setTrail()` 에서도 차단)
+- **장래 연장 점선** → `buildVectorBaseMap()` 에서 숨긴 노선은 건너뜀
+- 역 마커·열차 마커 → `setVisible(false)` / `setMap(null)`
+
+즉 **활성화된 노선만** 지도에 남습니다.
+
+### 📱 모바일에서 지도 넓게 보기
+
+상단 컨트롤의 **[⛶ 지도만 보기]** 버튼을 누르면 상단 전광판·하단 탭·편집 패널이 모두 숨고
+지도가 전체 화면으로 넓어집니다. 오른쪽 아래 **[패널 보기]** 로 되돌립니다.
+선택 상태는 `localStorage`(`iw_metro_maponly_v1`)에 기억되며, 전환 시 `map.relayout()` 으로
+지도 크기를 다시 계산합니다. 모바일에서는 전광판 높이도 `22vh` 로 줄여 지도 영역을 확보합니다.
 
 ### 🔑 전철노선보기 카카오 키 (별도 파일)
 

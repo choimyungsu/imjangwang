@@ -1,6 +1,7 @@
 package kr.salzip.imjangwang.controller.admin;
 
 import kr.salzip.imjangwang.dao.AdminLogDao;
+import kr.salzip.imjangwang.model.MetroLine;
 import kr.salzip.imjangwang.model.MetroRoute;
 import kr.salzip.imjangwang.model.MetroStation;
 import kr.salzip.imjangwang.service.MetroService;
@@ -90,6 +91,12 @@ public class AdminMetroMapServlet extends AdminBaseServlet {
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp)
             throws ServletException, IOException {
+        /* 이중 방어: AdminAuthFilter 가 이미 막지만, 세션이 없으면 어떤 쓰기도 허용하지 않습니다. */
+        if (adminId(req) <= 0L) {
+            writeJson(resp, 401, "{\"ok\":false,\"error\":\"관리자 로그인이 필요합니다.\"}");
+            return;
+        }
+
         String path = path(req);
         Map<String, String> body = readBody(req);
 
@@ -195,6 +202,26 @@ public class AdminMetroMapServlet extends AdminBaseServlet {
 
                 writeJson(resp, 200, "{\"ok\":true,\"stationId\":" + sid
                         + ",\"routeIds\":" + arr + ",\"merge\":" + (after.size() > 1) + "}");
+                return;
+            }
+
+            if ("/line/create".equals(path)) {
+                String name = strOf(body, "name").trim();
+                String color = strOf(body, "color").trim();
+                String colorDark = strOf(body, "colorDark").trim();
+                List<MetroStation> stations = parseCreatedStations(strOf(body, "stations"));
+
+                MetroLine created = metroService.createLineFromMap(name, color, colorDark, stations);
+
+                logDao.write(adminId(req), "CREATE", "METRO", Long.valueOf(created.getLineId()),
+                        "지도에서 노선 신규 생성: " + created.getLineName()
+                                + " (" + stations.size() + "역, 코드 " + created.getLineCode() + ")",
+                        WebUtil.clientIp(req));
+
+                writeJson(resp, 200, "{\"ok\":true,\"lineId\":" + created.getLineId()
+                        + ",\"code\":" + quote(created.getLineCode())
+                        + ",\"name\":" + quote(created.getLineName())
+                        + ",\"stations\":" + stations.size() + "}");
                 return;
             }
 
@@ -451,6 +478,57 @@ public class AdminMetroMapServlet extends AdminBaseServlet {
     // ------------------------------------------------------------------
     //  헬퍼
     // ------------------------------------------------------------------
+    /**
+     * 지도에서 그린 역 목록을 파싱합니다.
+     *
+     * <p>형식: {@code 이름@위도@경도} 를 {@code ;} 로 구분.<br>
+     * 예: {@code 대장지구@37.5455@126.7830;부천종합운동장@37.5350@126.7930}</p>
+     */
+    private static List<MetroStation> parseCreatedStations(String raw) {
+        List<MetroStation> out = new ArrayList<MetroStation>();
+        if (raw == null || raw.trim().isEmpty()) {
+            return out;
+        }
+
+        String[] rows = raw.split(";");
+        int idx = 0;
+        for (String row : rows) {
+            String r = row.trim();
+            if (r.isEmpty()) {
+                continue;
+            }
+            String[] f = r.split("@", -1);
+            if (f.length < 3) {
+                throw new IllegalArgumentException("역 형식이 올바르지 않습니다: " + r);
+            }
+            String nm = f[0].trim();
+            double lat;
+            double lng;
+            try {
+                lat = Double.parseDouble(f[1].trim());
+                lng = Double.parseDouble(f[2].trim());
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("역 좌표가 숫자가 아닙니다: " + r);
+            }
+            if (lat < -90d || lat > 90d || lng < -180d || lng > 180d) {
+                throw new IllegalArgumentException("역 좌표 범위를 벗어났습니다: " + r);
+            }
+
+            MetroStation st = new MetroStation();
+            st.setStationCode("N" + (idx + 1));
+            st.setStationName(nm.isEmpty() ? ("새 역 " + (idx + 1)) : nm);
+            st.setLat(lat);
+            st.setLng(lng);
+            st.setSortOrder(idx);
+            st.setTransfer(false);
+            st.setFuture(false);
+            st.setAreaDesc("지도에서 관리자가 지정한 정거장");
+            out.add(st);
+            idx++;
+        }
+        return out;
+    }
+
     private MetroStation requireStation(long stationId) {
         if (stationId <= 0L) {
             throw new IllegalArgumentException("역을 지정하세요.");

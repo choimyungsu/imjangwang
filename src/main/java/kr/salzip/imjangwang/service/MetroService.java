@@ -367,6 +367,89 @@ public class MetroService {
         return dao.findById(lineId);
     }
 
+    /**
+     * 관리자가 <b>지도에서 직접 그린 노선</b>을 DB 에 저장합니다.
+     *
+     * <p>노선 코드는 이름에서 자동 생성하고, 이미 쓰이면 {@code -2}, {@code -3} 을 붙여
+     * 유일한 값을 만듭니다. 정렬 순서는 기존 노선 맨 뒤로 보냅니다.</p>
+     *
+     * @param name     노선 이름 (화면에서 입력)
+     * @param color    대표색 #RRGGBB (없으면 기본색)
+     * @param colorDark 진한 색 (없으면 자동)
+     * @param stations 지도에서 찍은 역 목록 (2개 이상)
+     * @return 저장된 노선 (lineId 포함)
+     */
+    public MetroLine createLineFromMap(String name, String color, String colorDark,
+                                       List<MetroStation> stations) {
+        if (stations == null || stations.size() < 2) {
+            throw new IllegalArgumentException("노선을 만들려면 역이 2개 이상 필요합니다.");
+        }
+
+        String nm = trim(name);
+        if (nm.isEmpty()) {
+            nm = "지도 노선";
+        }
+        if (nm.length() > 60) {
+            nm = nm.substring(0, 60);
+        }
+
+        // 1) 유일한 노선 코드
+        String base = slugify(nm);
+        String code = base;
+        int seq = 1;
+        while (isCodeTaken(code, 0L)) {
+            seq++;
+            if (seq > 900) {
+                code = "line-" + (System.currentTimeMillis() % 100000000L);
+                break;
+            }
+            code = base + "-" + seq;
+        }
+
+        MetroLine line = new MetroLine();
+        line.setLineCode(code);
+        line.setLineName(nm);
+        line.setShortName(nm.length() > 10 ? nm.substring(0, 10) : nm);
+        line.setBadge(nm.substring(0, 1));
+        line.setColor(trim(color).isEmpty() ? "#0E7490" : trim(color).trim());
+        line.setColorDark(trim(colorDark).trim());
+        line.setDescription("지도에서 관리자가 직접 그린 노선");
+        line.setFutureAnchor("first");
+        line.setSortOrder(nextSortOrder());
+        line.setActive(true);
+
+        for (int i = 0; i < stations.size(); i++) {
+            MetroStation st = stations.get(i);
+            st.setStationCode("N" + (i + 1));
+            st.setSortOrder(i);
+            if (st.getStationName() == null || st.getStationName().trim().isEmpty()) {
+                st.setStationName("새 역 " + (i + 1));
+            }
+            if (st.getLabelOffset() == null || st.getLabelOffset().trim().isEmpty()) {
+                st.setLabelOffset((i % 2 == 0) ? "-left-16 -top-2" : "left-7 -top-2");
+            }
+        }
+
+        long lineId = save(line, stations, null, null);
+        line.setLineId(lineId);
+        line.setStations(stations);
+        return line;
+    }
+
+    /** 기존 노선 맨 뒤에 붙는 정렬 순서. */
+    private int nextSortOrder() {
+        int max = 0;
+        List<MetroLine> all = dao.findAll(true);
+        if (all != null) {
+            for (MetroLine l : all) {
+                if (l.getSortOrder() > max) {
+                    max = l.getSortOrder();
+                }
+            }
+        }
+        return max + 10;
+    }
+
     /** 역 1개 조회 (지도 편집용). */
     public MetroStation findStation(long stationId) {
         return dao.findStation(stationId);
