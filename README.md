@@ -23,6 +23,7 @@
 | `/search?q=` | 통합검색 (제목·본문·카테고리명·태그·출처 / 유형별 필터 / 인기 태그) |
 | `/apt` | **시세** — 인천광역시 검단구 아파트 목록 (아파트명 / 최근 매매값 / 타입(평형) / 거래일자, **최신 거래순**) + 지역 필터 |
 | `/apt/{id}` | **시세 상세** — 최근 매매 요약, 매매·전세 월평균가 추이 차트(24개월), 거래 건수 차트, 12개월 통계, 전세가율, 자동 분석, 평형별 시세, 최근 매매·전세 실거래 |
+| `/network` | **전철노선보기** — 카카오 지도 기반 대장홍대선 노선 시뮬레이터 (노선 그리기·구간 추가·역 편집·시뮬레이션). 키는 서버 설정 파일(`network.properties`)에서 읽어 주입 |
 | `/sitemap.xml`, `/robots.txt` | SEO (관리자 영역 자동 제외) |
 | `/media/{yyyy}/{MM}/{file}` | 업로드 파일 서빙 (Range 지원, 웹루트 밖 저장) |
 
@@ -128,6 +129,41 @@ utf8mb4 는 문자당 4바이트이므로 **인덱스에 넣는 컬럼은 `VARCH
   (`complex_name VARCHAR(180)`=720B, `complex_slug VARCHAR(160)`=640B 로 조정되어 있습니다.)
 - 새 테이블·새 인덱스를 추가할 때도 같은 기준을 지켜 주세요.
 
+### 🔑 전철노선보기 카카오 키 (별도 파일)
+
+`/network` 화면은 카카오 지도 SDK 를 쓰므로 **JavaScript 키**가 필요합니다.
+키는 소스·WAR 에 넣지 않고 **서버의 별도 설정 파일**에서 읽어 화면에 주입합니다.
+
+**읽는 순서 (위가 우선)**
+
+| 순위 | 위치 |
+|---|---|
+| 1 | JVM 옵션 `-DKAKAO_JS_KEY=발급받은키` |
+| 2 | 환경변수 `KAKAO_JS_KEY` |
+| 3 | JVM 옵션 `-Dimjangwang.network.config=/경로/network.properties` |
+| 4 | **`$CATALINA_BASE/conf/network.properties`** ← 권장 |
+| 5 | `$CATALINA_BASE/conf/imjangwang.properties` (같은 파일에 넣어도 됨) |
+| 6 | `classpath:network.properties` (로컬 개발 전용, **WAR 에는 미포함**) |
+
+**Cafe24 적용**
+
+```properties
+# 웹루트가 아닌 conf 폴더에 만듭니다. 예) /home/hosting_users/아이디/tomcat/conf/network.properties
+kakao.javascript.key=발급받은_JavaScript_키
+```
+
+- 파일을 고치면 **톰캣 재시작 없이 최대 60초 안에** 반영됩니다.
+- 실제 키가 든 `network.properties` 는 `.gitignore` 에 등록되어 있어 커밋되지 않습니다.
+  (예시 파일은 `src/main/resources/network.properties.example`)
+- WAR 빌드 시 `packagingExcludes` 로 `WEB-INF/classes/network.properties` 를 제외합니다.
+
+**카카오 개발자 콘솔 설정 (필수)**
+
+- [내 애플리케이션] > [앱] > [플랫폼 키] > **JavaScript SDK 도메인**에 사이트 도메인(경로 제외)을 등록
+  - 예) `https://salzip.kr`, `http://localhost:3000`
+- 등록하지 않으면 SDK 가 400 을 반환하고 화면에 키 입력 안내(게이트)가 표시됩니다.
+- 키가 없어도 화면 자체는 뜨며, 게이트에서 키를 입력해 지도를 사용할 수 있습니다.
+
 ---
 
 ## 3. 빌드 & 배포
@@ -213,17 +249,18 @@ imjangwang/
 │   └── migrate-jakarta.sh             # Tomcat 10+ 전환
 └── src/main/
     ├── java/kr/salzip/imjangwang/
-    │   ├── controller/                # Home·News·Category·Content·Search·Sitemap·Robots·Media
+    │   ├── controller/                # Home·News·Category·Content·Search·Sitemap·Robots·Media·Apt·Network
     │   │   └── admin/                 # Login·Dashboard·CategoryManage·ContentManage·Upload·Settings
-    │   ├── service/                   # Content·Category·Auth·FileStorage
+    │   ├── service/                   # Content·Category·Auth·FileStorage·Apt
     │   ├── dao/                       # SQL 은 여기에만 존재
-    │   ├── model/                     # Category·Content·ContentFile·ContentLink·Tag·Admin·History
-    │   ├── filter/                    # Encoding·SecurityHeader·AdminAuth·Csrf
-    │   └── util/                      # AppConfig·Db·WebUtil·Pager·CsrfUtil·YoutubeUtil·HtmlSanitizer
+    │   ├── model/                     # Category·Content·ContentFile·ContentLink·Tag·Admin·History·AptComplex·AptTrade
+    │   ├── filter/                    # Encoding·SecurityHeader·AdminAuth·Csrf·SetupGuard
+    │   └── util/                      # AppConfig·Db·WebUtil·Pager·CsrfUtil·YoutubeUtil·HtmlSanitizer·NetworkConfig
     └── webapp/
         ├── index.jsp                  # → /home 포워딩
         ├── assets/{css,js,images}
-        └── WEB-INF/views/{common,home,category,content,search,admin,error}
+        └── WEB-INF/views/{common,home,category,content,search,apt,admin,error}
+            └── network/network-kakao.html   # 전철노선보기 원본 (서블릿이 키 주입 후 서빙)
 ```
 
 ---

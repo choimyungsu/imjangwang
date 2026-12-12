@@ -1,0 +1,3155 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>대장홍대선 · 사용자 노선 시뮬레이터 (Kakao Maps)</title>
+
+    <!-- 임장왕 파비콘 (사이트 공통 아이콘 재사용) -->
+    <link rel="icon" href="__IW_CTX__/assets/icons/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="__IW_CTX__/assets/icons/favicon.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="__IW_CTX__/assets/icons/favicon-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="__IW_CTX__/assets/icons/favicon-180.png">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Noto Sans KR & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            overflow: hidden;
+            background-color: #0f172a;
+        }
+
+        /* 카카오 지도 컨테이너 */
+        #map {
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            background-color: #e8eef3;
+            visibility: hidden;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.15), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+        }
+
+        .glass-dark {
+            background: rgba(15, 23, 42, 0.9);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.4);
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .active-trail-glow { filter: drop-shadow(0 0 8px rgba(74, 222, 128, 0.9)); }
+
+        /* 역 노드 */
+        .station-wrap {
+            position: relative;
+            cursor: pointer;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .station-node {
+            transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .station-wrap:hover .station-node { transform: scale(1.22); }
+
+        @keyframes stationPulse {
+            0% { transform: scale(0.8); opacity: 0.9; }
+            70% { transform: scale(2.8); opacity: 0; }
+            100% { transform: scale(2.8); opacity: 0; }
+        }
+        .pulse-ring {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 28px;
+            height: 28px;
+            margin-top: -14px;
+            margin-left: -14px;
+            border-radius: 50%;
+            border: 3px solid #22c55e;
+            background: rgba(34, 197, 94, 0.25);
+            animation: stationPulse 1.4s infinite cubic-bezier(0.215, 0.61, 0.355, 1);
+            pointer-events: none;
+        }
+
+        .station-node.is-editing {
+            animation: editStationPulse 1.15s infinite cubic-bezier(0.215, 0.61, 0.355, 1);
+        }
+        @keyframes editStationPulse {
+            0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(245, 158, 11, 0)); }
+            50% { transform: scale(1.32); filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.95)); }
+        }
+
+        .station-wrap.editing { cursor: grab; }
+        .station-wrap.editing:active { cursor: grabbing; }
+
+        /* 열차 */
+        .train-headlight {
+            position: absolute;
+            top: -26px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 34px;
+            height: 32px;
+            background: radial-gradient(ellipse at bottom, rgba(254, 240, 138, 0.88) 0%, rgba(254, 240, 138, 0.2) 55%, rgba(254, 240, 138, 0) 80%);
+            clip-path: polygon(35% 100%, 65% 100%, 100% 0%, 0% 0%);
+            pointer-events: none;
+        }
+
+        /* 곡선 핸들 */
+        .curve-handle {
+            cursor: grab;
+            touch-action: none;
+        }
+        .curve-handle:active { cursor: grabbing; }
+        .curve-handle-dot {
+            width: 16px; height: 16px; border-radius: 50%;
+            background: #fff; border: 3px solid #f59e0b;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+            transition: transform 0.15s ease;
+        }
+        .curve-handle:hover .curve-handle-dot { transform: scale(1.25); background: #fef3c7; }
+
+        /* 그리기 미리보기 */
+        .draft-label { background: transparent; border: none; }
+        .draft-node { pointer-events: none; }
+
+        #coord-editor input, #draw-name, #gate-key { -webkit-user-select: text; user-select: text; }
+
+        .dir-badge { border: 1px solid transparent; transition: all 0.15s ease; }
+        .dir-badge:active { transform: scale(0.94); }
+
+        .line-tab {
+            transition: all 0.15s ease;
+            border: 1px solid transparent;
+            white-space: nowrap;
+        }
+        .line-tab:active { transform: scale(0.96); }
+
+        .line-row { transition: border-color 0.15s ease, background-color 0.15s ease; }
+        .line-row:hover { border-color: rgba(148, 163, 184, 0.55); }
+        .line-row.is-active { border-color: rgba(251, 191, 36, 0.75); background: rgba(30, 41, 59, 0.9); }
+
+        #btn-draw.is-drawing {
+            background: #0891b2;
+            color: #ffffff;
+            border-color: #22d3ee;
+            box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.28);
+        }
+
+        /* 역 카드 (팝업 대체 — 항상 화면 안에 보이도록 고정 패널 사용) */
+        #station-card {
+            max-height: calc(100vh - 230px);
+            overflow-y: auto;
+        }
+
+        /* 카카오 로고/저작권 위치 보정 */
+        .kakao-attribution { font-size: 9px !important; }
+    </style>
+</head>
+<body class="relative select-none">
+
+    <!-- 카카오 지도 컨테이너 -->
+    <div id="map"></div>
+
+    <!-- 상단 헤더 & 노선별 실시간 전광판 -->
+    <div class="fixed top-2 left-2 right-2 md:top-3 md:left-3 md:right-3 z-[1000] flex flex-col md:flex-row items-stretch md:items-start justify-between gap-2 pointer-events-none">
+
+        <!-- 좌측: 타이틀 + 노선 전광판 -->
+        <div class="glass-dark text-white rounded-2xl p-2.5 md:p-3 pointer-events-auto w-full md:max-w-[360px] shadow-2xl">
+            <div class="flex items-center gap-2 border-b border-slate-700/80 pb-1.5 mb-1.5">
+                <div id="badge-row" class="flex -space-x-1.5 shrink-0"></div>
+                <div class="min-w-0">
+                    <h1 class="text-[12px] md:text-[13px] font-bold tracking-tight text-white leading-tight truncate">
+                        대장홍대선 · 사용자 노선 노선도
+                    </h1>
+                    <p class="text-[9px] md:text-[10px] text-slate-400 truncate">카카오 지도 · 역을 찍어 새 노선을 만들 수 있습니다</p>
+                    <a href="__IW_CTX__/" class="inline-block mt-0.5 text-[9px] md:text-[10px] font-bold text-cyan-300 hover:text-cyan-200 transition">← 임장왕</a>
+                </div>
+            </div>
+
+            <!-- 노선별 전광판 -->
+            <div id="dashboards" class="grid grid-cols-1 gap-1 max-h-[30vh] md:max-h-[42vh] overflow-y-auto no-scrollbar pr-0.5"></div>
+        </div>
+
+        <!-- 우측: 시뮬레이션 컨트롤 패널 -->
+        <div class="glass-panel rounded-2xl p-2 pointer-events-auto flex flex-wrap items-center justify-between md:justify-end gap-1.5 self-stretch md:self-auto">
+            <button id="btn-draw" title="지도를 클릭해 새 노선을 만듭니다" class="flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-800 border border-slate-300 font-bold text-xs shadow-sm transition">
+                <svg class="w-4 h-4 text-cyan-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+                <span id="text-draw">역 찍기</span>
+            </button>
+
+            <button id="btn-play-pause" title="모든 열차 동시 재생/일시정지" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-xs shadow-md transition">
+                <svg id="icon-pause" class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
+                <svg id="icon-play" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"/></svg>
+                <span id="text-play-pause">일시정지</span>
+            </button>
+
+            <div class="flex items-center bg-slate-200/80 rounded-xl p-0.5 text-xs font-bold text-slate-700">
+                <button data-speed="1" class="speed-btn px-2 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition">1x</button>
+                <button data-speed="2" class="speed-btn px-2 py-1.5 rounded-lg hover:text-slate-900 transition">2x</button>
+                <button data-speed="5" class="speed-btn px-2 py-1.5 rounded-lg hover:text-slate-900 transition">5x</button>
+            </div>
+
+            <button id="btn-reverse" title="모든 노선 방향 동시 전환" class="flex items-center gap-1 px-2 py-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-800 border border-slate-200 font-bold text-xs shadow-sm transition">
+                <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
+                <span>방향전환</span>
+            </button>
+
+            <!-- 추적 대상 선택 -->
+            <select id="follow-select" title="추적할 열차 선택" class="px-2 py-2 rounded-xl bg-white border border-slate-200 text-[11px] font-bold text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-300">
+            </select>
+
+            <button id="btn-fit-bounds" title="전체 노선 한눈에 보기" class="p-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 shadow-sm transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+            </button>
+
+            <div class="flex items-center bg-slate-200/85 rounded-xl p-0.5 text-[11px] font-bold text-slate-700" title="카카오 지도 종류">
+                <button data-mapstyle="standard" class="mapstyle-btn px-2 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition">일반</button>
+                <button data-mapstyle="skyview" class="mapstyle-btn px-2 py-1.5 rounded-lg hover:text-slate-900 transition">스카이뷰</button>
+                <button data-mapstyle="hybrid" class="mapstyle-btn px-2 py-1.5 rounded-lg hover:text-slate-900 transition">항공</button>
+            </div>
+
+            <button id="btn-key" title="카카오 JavaScript 키 변경" class="p-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 shadow-sm transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a4 4 0 10-3.87 5H9l-1 1H6v2H4v2H2v-3l6.13-6.13A4 4 0 0115 7z"/><circle cx="16.5" cy="5.5" r="1.2" fill="currentColor" stroke="none"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- 카카오 키 입력 게이트 -->
+    <div id="key-gate" class="fixed inset-0 z-[3000] hidden items-center justify-center p-3" style="background:rgba(15,23,42,0.86); backdrop-filter:blur(6px);">
+        <div class="glass-panel rounded-2xl p-4 w-full max-w-md shadow-2xl">
+            <div class="flex items-center gap-2 mb-1">
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-amber-500 text-white font-black text-[13px]">K</span>
+                <div class="min-w-0">
+                    <h2 class="text-sm font-black text-slate-900 leading-tight">카카오 지도 JavaScript 키 입력</h2>
+                    <p class="text-[10px] text-slate-500 leading-tight">한 번 입력하면 이 브라우저에 저장됩니다</p>
+                </div>
+            </div>
+
+            <ol class="mt-2 mb-2 text-[10px] text-slate-600 leading-relaxed list-decimal pl-4 space-y-0.5">
+                <li><a href="https://developers.kakao.com" target="_blank" rel="noopener" class="text-cyan-700 font-bold underline">developers.kakao.com</a> 접속 → 애플리케이션 생성</li>
+                <li>[앱] &gt; [플랫폼 키] 에서 <b>JavaScript 키</b> 복사</li>
+                <li>같은 화면에서 <b>JavaScript SDK 도메인</b>에 이 사이트 주소 등록 (예: <code class="text-slate-800">http://localhost:8080</code>)</li>
+                <li>아래에 키를 붙여넣고 [지도 시작]</li>
+            </ol>
+
+            <label class="block">
+                <span class="block text-[10px] font-bold text-slate-500 mb-0.5">JavaScript 키</span>
+                <input id="gate-key" type="text" autocomplete="off" spellcheck="false" placeholder="예: 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+                       class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-[12px] font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400">
+            </label>
+
+            <div id="gate-status" class="mt-2 text-[10px] font-semibold text-amber-700 min-h-[16px] leading-tight"></div>
+
+            <!-- 연결 진단: SDK가 왜 실패했는지 화면에 그대로 표시 -->
+            <div id="gate-diag" class="mt-2 hidden rounded-xl bg-slate-50 border border-slate-200 p-2">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                    <span class="text-[10px] font-black text-slate-700">연결 진단</span>
+                    <button id="gate-diag-copy" class="px-1.5 py-0.5 rounded-md bg-white border border-slate-300 text-[9px] font-bold text-slate-600 hover:bg-slate-100 active:scale-95 transition">도메인 복사</button>
+                </div>
+                <dl id="gate-diag-body" class="text-[9px] leading-relaxed text-slate-600 space-y-0.5"></dl>
+                <p id="gate-diag-help" class="mt-1 text-[9px] font-bold text-rose-600 leading-tight"></p>
+            </div>
+
+            <div class="flex items-center gap-1.5 mt-1">
+                <button id="gate-start" class="flex-1 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-[11px] font-black shadow transition">지도 시작</button>
+                <button id="gate-clear" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 active:scale-95 border border-slate-300 text-slate-600 text-[11px] font-bold shadow-sm transition">키 지우기</button>
+            </div>
+
+            <p class="mt-2 text-[9px] text-slate-400 leading-tight">
+                · 키가 없으면 지도 타일이 표시되지 않습니다. 역 데이터(localStorage)는 키와 무관하게 보존됩니다.<br>
+                · 등록하지 않은 도메인에서는 카카오가 지도를 거부합니다. 파일을 <code class="text-slate-600">file://</code>로 바로 열면 도메인 등록이 불가하니 간단한 웹 서버로 열어주세요.
+            </p>
+
+            <a href="__IW_CTX__/" class="mt-2 block text-center px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-600 text-[10px] font-bold hover:bg-slate-50 active:scale-95 transition">
+                ← 임장왕으로 돌아가기
+            </a>
+        </div>
+    </div>
+
+    <!-- 역 카드 (역 클릭 시 표시되는 고정 패널) -->
+    <div id="station-card" class="fixed left-2 right-2 bottom-[122px] md:left-auto md:right-3 md:top-[104px] md:bottom-auto md:w-[300px] z-[1450] hidden pointer-events-none">
+        <div class="pointer-events-auto rounded-2xl overflow-hidden shadow-2xl border border-slate-300 bg-white">
+            <div id="station-card-head" class="text-white px-3.5 py-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span id="station-card-line" class="text-[10px] font-bold tracking-wider text-white/85">-</span>
+                    <div class="flex items-center gap-1.5">
+                        <span id="station-card-coords" class="text-[10px] font-mono text-white/85">-</span>
+                        <button id="station-card-close" title="닫기" class="w-5 h-5 rounded-md bg-white/15 hover:bg-white/30 text-white font-black text-[11px] leading-none transition">✕</button>
+                    </div>
+                </div>
+                <h3 id="station-card-title" class="text-base font-black tracking-tight mt-0.5 truncate">-</h3>
+            </div>
+            <div id="station-card-body" class="p-3 bg-white"></div>
+        </div>
+    </div>
+
+    <!-- 그리기 패널 -->
+    <div id="draw-panel" class="fixed left-2 right-2 md:left-3 md:right-auto md:w-[330px] bottom-[122px] md:bottom-[132px] z-[1350] hidden pointer-events-none">
+        <div class="pointer-events-auto glass-dark text-white rounded-2xl p-2.5 md:p-3 shadow-2xl" style="border:2px solid rgba(34, 211, 238, 0.75);">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <div class="text-[12px] font-black text-cyan-300">새 노선 그리기</div>
+                    <div id="draw-hint" class="text-[10px] text-slate-300 leading-tight mt-0.5">지도를 클릭할 때마다 역이 추가됩니다. 기존 역 근처를 누르면 그 역에 연결됩니다.</div>
+                </div>
+                <button id="draw-close" title="그리기 종료" class="shrink-0 w-6 h-6 rounded-lg bg-white/10 border border-slate-600 text-slate-300 hover:text-white hover:bg-white/20 active:scale-95 font-black text-[11px] transition">✕</button>
+            </div>
+
+            <div id="draft-list" class="flex flex-wrap gap-1 mt-2 max-h-[20vh] overflow-y-auto no-scrollbar"></div>
+
+            <input id="draw-name" type="text" placeholder="노선 이름 (예: 신림선 연장)" maxlength="18"
+                   class="w-full mt-2 px-2 py-1.5 rounded-lg border border-slate-600 bg-slate-900/80 text-[11px] font-bold text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400">
+
+            <div class="flex items-center gap-1.5 mt-2">
+                <button id="draw-undo" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 border border-slate-600 text-[11px] font-bold text-slate-200 transition">되돌리기</button>
+                <button id="draw-clear" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 border border-slate-600 text-[11px] font-bold text-slate-200 transition">전체 지우기</button>
+                <button id="draw-finish" class="ml-auto flex items-center gap-1 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white text-[11px] font-black shadow transition disabled:opacity-40 disabled:cursor-not-allowed">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                    노선 완성
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 역 추가 모드 안내 -->
+    <div id="append-panel" class="fixed left-2 right-2 md:left-auto md:right-3 md:w-[310px] bottom-[122px] md:bottom-[132px] z-[1350] hidden pointer-events-none">
+        <div class="pointer-events-auto glass-dark text-white rounded-2xl p-2.5 shadow-2xl" style="border:2px solid rgba(34, 211, 238, 0.75);">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <div class="text-[12px] font-black text-cyan-300">역 추가 중</div>
+                    <div id="append-hint" class="text-[10px] text-slate-300 leading-tight mt-0.5">지도를 클릭하면 마지막 역 뒤에 새 역이 붙습니다</div>
+                </div>
+                <button id="append-cancel" title="역 추가 취소" class="shrink-0 w-6 h-6 rounded-lg bg-white/10 border border-slate-600 text-slate-300 hover:text-white hover:bg-white/20 active:scale-95 font-black text-[11px] transition">✕</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 짧은 알림 -->
+    <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-[92px] md:bottom-[104px] z-[1500] hidden pointer-events-none px-2">
+        <div id="toast-body" class="px-3 py-1.5 rounded-full bg-slate-900 text-white text-[11px] font-bold shadow-xl border border-white/15 whitespace-nowrap max-w-[92vw] truncate">-</div>
+    </div>
+
+    <!-- 하단: 노선 탭 + 선택 노선 타임라인 -->
+    <div class="fixed bottom-2 left-2 right-2 md:bottom-3 md:left-3 md:right-3 z-[1000] pointer-events-none flex justify-center">
+        <div class="glass-panel rounded-2xl px-2.5 py-1.5 md:px-3.5 md:py-2 pointer-events-auto max-w-4xl w-full shadow-2xl">
+            <div class="flex items-center justify-between gap-2 mb-1">
+                <div id="line-tabs" class="flex items-center gap-1 overflow-x-auto no-scrollbar"></div>
+                <button id="undo-chip" title="마지막 역 추가/삭제를 되돌립니다" class="hidden shrink-0 max-w-[46vw] sm:max-w-none truncate px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-black hover:bg-rose-100 active:scale-95 transition">되돌리기</button>
+                <span id="active-line-status" class="hidden sm:inline text-[10px] text-slate-500 font-semibold shrink-0">-</span>
+            </div>
+            <div id="timeline-active" class="relative flex items-center overflow-x-auto no-scrollbar gap-1 py-0.5"></div>
+        </div>
+    </div>
+
+    <!-- 역 위치 편집 패널 -->
+    <div id="coord-editor" class="fixed left-2 right-2 bottom-[118px] md:bottom-[124px] z-[1400] hidden justify-center pointer-events-none">
+        <div class="pointer-events-auto glass-panel rounded-2xl px-3 py-2.5 w-full max-w-lg shadow-2xl" style="border:2px solid rgba(245, 158, 11, 0.85);">
+            <div class="flex items-start justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span id="editor-code" class="inline-flex items-center justify-center min-w-[38px] h-7 px-1.5 rounded-lg text-white text-[11px] font-black shadow" style="background:#f59e0b;">D01</span>
+                    <div class="min-w-0">
+                        <div id="editor-title" class="text-xs md:text-sm font-black text-slate-800 truncate">역 위치 편집</div>
+                        <div id="editor-subtitle" class="text-[10px] md:text-[11px] text-slate-500 leading-tight">마커를 끌거나, 지도를 더블클릭하면 그 자리로 이동합니다</div>
+                    </div>
+                </div>
+                <button id="editor-close" title="편집 취소" class="shrink-0 w-7 h-7 rounded-lg bg-white/90 border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-white active:scale-95 font-black text-sm transition">✕</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <label class="block">
+                    <span class="block text-[10px] font-bold text-slate-500 mb-0.5">위도 (Latitude)</span>
+                    <input id="editor-lat" type="number" step="0.0001" min="-90" max="90" inputmode="decimal"
+                           class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400">
+                </label>
+                <label class="block">
+                    <span class="block text-[10px] font-bold text-slate-500 mb-0.5">경도 (Longitude)</span>
+                    <input id="editor-lng" type="number" step="0.0001" min="-180" max="180" inputmode="decimal"
+                           class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400">
+                </label>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                <button id="editor-save" class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-[11px] font-black shadow transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                    저장
+                </button>
+                <button id="editor-apply" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 active:scale-95 border border-slate-300 text-slate-700 text-[11px] font-bold shadow-sm transition">입력값 적용</button>
+                <button id="editor-cancel" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 active:scale-95 border border-slate-300 text-slate-600 text-[11px] font-bold shadow-sm transition">취소</button>
+                <button id="editor-delete" class="hidden px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 active:scale-95 text-white text-[11px] font-black shadow transition">이 역 삭제</button>
+                <button id="editor-reset" class="ml-auto px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-500 text-[11px] font-bold transition">전체 초기화</button>
+            </div>
+
+            <div id="editor-hint" class="mt-1.5 text-[10px] text-amber-700 font-semibold min-h-[14px]"></div>
+        </div>
+    </div>
+
+    <script>
+        /* ============================================================
+         * 0. 설정 — 카카오 JavaScript 키
+         *   ① 서버의 별도 키 파일(network.properties)에서 읽어 자동 주입됩니다.
+         *   ② 키가 없을 때만 화면의 입력창이 뜨고, 입력값은 이 브라우저(localStorage)에 저장됩니다.
+         *   카카오 개발자 콘솔 > 앱 > 플랫폼 키 > JavaScript SDK 도메인에
+         *   이 페이지를 여는 주소(예: http://localhost:8080)를 반드시 등록해야 합니다.
+         * ============================================================ */
+        const KAKAO_APP_KEY = '__IW_KAKAO_JS_KEY__';   // 서버(network.properties)에서 주입됩니다
+        const KAKAO_KEY_STORE = 'kakao_js_key_v1';
+
+        const LNG_SCALE = Math.cos(37.62 * Math.PI / 180);
+
+        function toXY(lat, lng) {
+            return { x: lng * LNG_SCALE, y: lat };
+        }
+
+        function clamp(v, min, max) {
+            return Math.max(min, Math.min(max, v));
+        }
+
+        /* ============================================================
+         * 1. 기본 노선 정의 — 대장홍대선 (D01~D08)
+         * ============================================================ */
+        const BASE_LINE_CONFIGS = [
+            {
+                id: 'daegang',
+                label: '대장홍대선 (대장지구~홍대입구)',
+                shortLabel: '대장홍대선',
+                badge: '대',
+                color: '#0E7490',
+                colorDark: '#0b5563',
+                storeKey: 'daegang_hongdae_line_coords_v1',
+                stub: { dLat: -0.0042, dLng: -0.0038 },
+                dirLabels: { 1: '하행 · 홍대입구행', '-1': '상행 · 대장지구행' },
+                future: {
+                    label: '대장지구 북측 · 장래연장',
+                    anchor: 'first',
+                    offsets: [[0, 0], [0.0075, 0.0012], [0.0148, 0.0030]]
+                },
+                stations: [
+                    { id: 'd01', code: 'D01', name: '대장지구', displayName: 'D01 대장지구',
+                      lat: 37.5452, lng: 126.7848, isTransfer: false, isFuture: false,
+                      transfers: [{ name: '부천 대장지구(택지지구)', color: '#0E7490' }],
+                      area: '부천시 오정구 대장동 · 대장지구 중심(사업지구 시점)' },
+                    { id: 'd02', code: 'D02', name: '오정', displayName: 'D02 오정',
+                      lat: 37.5330, lng: 126.7965, isTransfer: false, isFuture: false,
+                      transfers: [],
+                      area: '부천시 오정구 오정동 · 오정구청 인근' },
+                    { id: 'd03', code: 'D03', name: '신월', displayName: 'D03 신월',
+                      lat: 37.5338, lng: 126.8342, isTransfer: false, isFuture: false,
+                      transfers: [],
+                      area: '서울 양천구 신월동 · 신월사거리 일대' },
+                    { id: 'd04', code: 'D04', name: '화곡', displayName: 'D04 화곡',
+                      lat: 37.5416, lng: 126.8403, isTransfer: true, isFuture: false,
+                      transfers: [{ name: '5호선 화곡역', color: '#996CAC' }],
+                      area: '서울 강서구 화곡동 · 5호선 화곡역 환승' },
+                    { id: 'd05', code: 'D05', name: '등촌', displayName: 'D05 등촌',
+                      lat: 37.5508, lng: 126.8638, isTransfer: true, isFuture: false,
+                      transfers: [{ name: '9호선 등촌역', color: '#B8860B' }],
+                      area: '서울 강서구 등촌동 · 9호선 등촌역 환승' },
+                    { id: 'd06', code: 'D06', name: '염창', displayName: 'D06 염창',
+                      lat: 37.5470, lng: 126.8748, isTransfer: true, isFuture: false,
+                      transfers: [{ name: '9호선 염창역', color: '#B8860B' }],
+                      area: '서울 강서구 염창동 · 9호선 염창역 환승' },
+                    { id: 'd07', code: 'D07', name: '당산', displayName: 'D07 당산',
+                      lat: 37.5344, lng: 126.9025, isTransfer: true, isFuture: false,
+                      transfers: [{ name: '2·9호선 당산역', color: '#2b7a3d' }],
+                      area: '서울 영등포구 당산동 · 2·9호선 당산역 환승' },
+                    { id: 'd08', code: 'D08', name: '홍대입구', displayName: 'D08 홍대입구',
+                      lat: 37.5572, lng: 126.9250, isTransfer: true, isFuture: false,
+                      transfers: [
+                          { name: '2호선·공항철도·경의중앙선', color: '#2b7a3d' },
+                          { name: '종점', color: '#0E7490' }
+                      ],
+                      area: '서울 마포구 동교동 · 홍대입구역(2호선·공항철도·경의중앙선) 종점' }
+                ],
+                mids: [
+                    [[37.5391, 126.7906]],
+                    [[37.5334, 126.8154]],
+                    [[37.5377, 126.8373]],
+                    [[37.5462, 126.8521]],
+                    [[37.5489, 126.8693]],
+                    [[37.5407, 126.8887]],
+                    [[37.5458, 126.9138]]
+                ],
+                labelOffsets: [
+                    '-left-18 top-1', '-left-14 -top-2', '-left-14 -top-2', 'left-7 -top-2',
+                    'left-7 top-2', 'left-7 top-2', '-left-16 top-2', 'left-7 -top-2'
+                ]
+            }
+        ];
+
+        /* ============================================================
+         * 2. 사용자 노선 저장 (기존 Leaflet 버전과 동일한 키 사용)
+         * ============================================================ */
+        const USER_LINES_KEY = 'drawn_lines_v1';
+        const USER_LINE_PALETTE = [
+            { color: '#2563EB', colorDark: '#1d4ed8' },
+            { color: '#DC2626', colorDark: '#b91c1c' },
+            { color: '#059669', colorDark: '#047857' },
+            { color: '#7C3AED', colorDark: '#6d28d9' },
+            { color: '#DB2777', colorDark: '#be185d' },
+            { color: '#EA580C', colorDark: '#c2410c' },
+            { color: '#0891B2', colorDark: '#0e7490' },
+            { color: '#4B5563', colorDark: '#374151' }
+        ];
+
+        function readUserLines() {
+            try {
+                const raw = localStorage.getItem(USER_LINES_KEY);
+                if (!raw) return [];
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed && parsed.lines) ? parsed.lines : [];
+            } catch (err) {
+                console.warn('[draw] 사용자 노선 목록을 읽지 못했습니다.', err);
+                return [];
+            }
+        }
+
+        function writeUserLines(list) {
+            try {
+                localStorage.setItem(USER_LINES_KEY, JSON.stringify({ version: 1, lines: list }));
+                return true;
+            } catch (err) {
+                console.warn('[draw] 사용자 노선 목록을 저장하지 못했습니다.', err);
+                return false;
+            }
+        }
+
+        function saveUserLineMeta(line) {
+            if (!line.isUser) return;
+            const list = readUserLines();
+            const entry = {
+                id: line.id,
+                label: line.label,
+                shortLabel: line.shortLabel,
+                color: line.color,
+                colorDark: line.colorDark,
+                stations: line.stations.map(s => ({
+                    code: s.code,
+                    name: s.name,
+                    lat: s.lat,
+                    lng: s.lng,
+                    transfer: !!s.isTransfer
+                }))
+            };
+            const i = list.findIndex(x => x.id === line.id);
+            if (i >= 0) list[i] = entry; else list.push(entry);
+            writeUserLines(list);
+        }
+
+        function userCfgFromEntry(entry) {
+            const stations = entry.stations.map((s, i) => ({
+                id: 'u' + i,
+                code: s.code || ('N' + (i + 1)),
+                name: s.name || ('새 역 ' + (i + 1)),
+                displayName: (s.code || ('N' + (i + 1))) + ' ' + (s.name || ('새 역 ' + (i + 1))),
+                lat: Number(s.lat),
+                lng: Number(s.lng),
+                isTransfer: !!s.transfer,
+                isFuture: false,
+                transfers: s.transfer ? [{ name: '연결된 기존 역', color: '#f59e0b' }] : [],
+                area: s.transfer
+                    ? '사용자 노선 · 기존 역에 연결한 정거장'
+                    : '사용자 노선 · 지도에서 직접 지정한 정거장'
+            }));
+
+            return {
+                id: entry.id,
+                label: entry.label,
+                shortLabel: entry.shortLabel || entry.label,
+                badge: '신',
+                isUser: true,
+                color: entry.color,
+                colorDark: entry.colorDark,
+                storeKey: 'drawn_line_' + entry.id + '_coords_v1',
+                stub: { dLat: 0, dLng: 0 },
+                dirLabels: {
+                    1: (stations[stations.length - 1].name) + '행',
+                    '-1': (stations[0].name) + '행'
+                },
+                future: null,
+                stations,
+                mids: stations.slice(0, -1).map((s, i) => {
+                    const next = stations[i + 1];
+                    return [[ (s.lat + next.lat) / 2, (s.lng + next.lng) / 2 ]];
+                }),
+                labelOffsets: stations.map((_, i) => (i % 2 === 0 ? '-left-16 -top-2' : 'left-7 -top-2'))
+            };
+        }
+
+        /* ============================================================
+         * 3. 노선 엔진 (스플라인 · 구간 곡선 · 저장)
+         * ============================================================ */
+        const DWELL_DURATION = 1.6;
+        const BASE_UNITS_PER_SEC = 26;
+        const SPLINE_SPAN = 26;
+
+        function toSegmentCurve(line, segIdx, lat, lng) {
+            const a = line.stations[segIdx];
+            const b = line.stations[segIdx + 1];
+            if (!a || !b) return { t: 0.5, perp: 0 };
+
+            const A = toXY(a.lat, a.lng);
+            const B = toXY(b.lat, b.lng);
+            const P = toXY(lat, lng);
+
+            const vx = B.x - A.x;
+            const vy = B.y - A.y;
+            const len = Math.hypot(vx, vy);
+            if (len < 1e-9) return { t: 0.5, perp: 0 };
+
+            const ux = vx / len;
+            const uy = vy / len;
+            const dx = P.x - A.x;
+            const dy = P.y - A.y;
+
+            return { t: (dx * ux + dy * uy) / len, perp: -dx * uy + dy * ux };
+        }
+
+        function fromSegmentCurve(line, segIdx, cp) {
+            const a = line.stations[segIdx];
+            const b = line.stations[segIdx + 1];
+            if (!a || !b) return { lat: 0, lng: 0 };
+
+            const A = toXY(a.lat, a.lng);
+            const B = toXY(b.lat, b.lng);
+
+            const vx = B.x - A.x;
+            const vy = B.y - A.y;
+            const len = Math.hypot(vx, vy);
+
+            const ux = len < 1e-9 ? 1 : vx / len;
+            const uy = len < 1e-9 ? 0 : vy / len;
+
+            const along = cp.t * len;
+            return {
+                lat: A.y + along * uy + cp.perp * ux,
+                lng: (A.x + along * ux - cp.perp * uy) / LNG_SCALE
+            };
+        }
+
+        function buildWaypoints(line) {
+            const list = [];
+
+            const stub = line.stub || { dLat: 0, dLng: 0 };
+            if (Math.hypot(Number(stub.dLat) || 0, Number(stub.dLng) || 0) > 1e-9) {
+                list.push({
+                    lat: line.stations[0].lat + stub.dLat,
+                    lng: line.stations[0].lng + stub.dLng,
+                    stationIdx: null
+                });
+            }
+
+            line.stations.forEach((st, i) => {
+                list.push({ lat: st.lat, lng: st.lng, stationIdx: i });
+
+                (line.curves[i] || []).forEach(cp => {
+                    const p = fromSegmentCurve(line, i, cp);
+                    list.push({ lat: p.lat, lng: p.lng, stationIdx: null });
+                });
+            });
+
+            return list;
+        }
+
+        function generateSpline(waypoints, stationCount, segmentsPerSpan) {
+            const trackCoords = [];
+            const stationIndices = new Array(stationCount).fill(0);
+            const span = segmentsPerSpan || SPLINE_SPAN;
+
+            for (let i = 0; i < waypoints.length - 1; i++) {
+                if (waypoints[i].stationIdx !== null) {
+                    stationIndices[waypoints[i].stationIdx] = trackCoords.length;
+                }
+
+                const p0 = waypoints[Math.max(0, i - 1)];
+                const p1 = waypoints[i];
+                const p2 = waypoints[i + 1];
+                const p3 = waypoints[Math.min(waypoints.length - 1, i + 2)];
+
+                for (let step = 0; step < span; step++) {
+                    const t = step / span;
+                    const t2 = t * t;
+                    const t3 = t2 * t;
+
+                    const lat = 0.5 * (
+                        (2 * p1.lat) +
+                        (-p0.lat + p2.lat) * t +
+                        (2 * p0.lat - 5 * p1.lat + 4 * p2.lat - p3.lat) * t2 +
+                        (-p0.lat + 3 * p1.lat - 3 * p2.lat + p3.lat) * t3
+                    );
+                    const lng = 0.5 * (
+                        (2 * p1.lng) +
+                        (-p0.lng + p2.lng) * t +
+                        (2 * p0.lng - 5 * p1.lng + 4 * p2.lng - p3.lng) * t2 +
+                        (-p0.lng + 3 * p1.lng - 3 * p2.lng + p3.lng) * t3
+                    );
+
+                    trackCoords.push([lat, lng]);
+                }
+            }
+
+            const lastWp = waypoints[waypoints.length - 1];
+            if (lastWp.stationIdx !== null) {
+                stationIndices[lastWp.stationIdx] = trackCoords.length;
+            }
+            trackCoords.push([lastWp.lat, lastWp.lng]);
+
+            return { trackCoords, stationIndices };
+        }
+
+        function readSaved(key) {
+            try {
+                const raw = localStorage.getItem(key);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                return (parsed && typeof parsed === 'object') ? parsed : null;
+            } catch (err) {
+                console.warn('[coord] 저장된 좌표를 읽지 못했습니다.', err);
+                return null;
+            }
+        }
+
+        function persistLine(line) {
+            const stations = {};
+            line.stations.forEach(st => {
+                stations[st.id] = { lat: st.lat, lng: st.lng };
+            });
+
+            const payload = {
+                version: 2,
+                stations,
+                curves: line.curves.map(list => list.map(cp => ({ t: cp.t, perp: cp.perp })))
+            };
+
+            try {
+                localStorage.setItem(line.storeKey, JSON.stringify(payload));
+                return true;
+            } catch (err) {
+                console.warn('[coord] 좌표 저장에 실패했습니다.', err);
+                return false;
+            }
+        }
+
+        function applySaved(line) {
+            const saved = readSaved(line.storeKey);
+            if (!saved) return;
+
+            const stationPart = saved.stations || saved;
+            const curvePart = saved.curves;
+
+            line.stations.forEach((st, idx) => {
+                const rec = stationPart[st.id];
+                if (!rec) return;
+                const lat = Number(rec.lat);
+                const lng = Number(rec.lng);
+                if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+                if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
+                line.stations[idx].lat = lat;
+                line.stations[idx].lng = lng;
+            });
+
+            if (Array.isArray(curvePart)) {
+                line.curves = line.origCurves.map((origList, seg) => {
+                    const savedList = curvePart[seg];
+                    return origList.map((orig, k) => {
+                        const cp = Array.isArray(savedList) ? savedList[k] : null;
+                        if (cp && Number.isFinite(Number(cp.t)) && Number.isFinite(Number(cp.perp))) {
+                            return { t: Number(cp.t), perp: Number(cp.perp) };
+                        }
+                        return { ...orig };
+                    });
+                });
+            }
+        }
+
+        function createLine(cfg, index) {
+            const line = {
+                id: cfg.id,
+                index,
+                isUser: !!cfg.isUser,
+                label: cfg.label,
+                shortLabel: cfg.shortLabel,
+                badge: cfg.badge,
+                color: cfg.color,
+                colorDark: cfg.colorDark,
+                storeKey: cfg.storeKey,
+                stub: cfg.stub,
+                dirLabels: cfg.dirLabels,
+                future: cfg.future,
+                labelOffsets: cfg.labelOffsets,
+                stations: cfg.stations.map(s => ({ ...s })),
+                origStations: cfg.stations.map(s => ({ lat: s.lat, lng: s.lng })),
+                origCurves: [],
+                curves: [],
+                waypoints: [],
+                coords: [],
+                trackStationIdx: [],
+                markers: [],
+                handles: [],
+                train: null,
+                layers: {},
+                state: {
+                    direction: 1,
+                    floatIdx: 0,
+                    stationIdx: 0,
+                    isDwelling: false,
+                    dwellTimer: 0
+                }
+            };
+
+            line.origCurves = cfg.mids.map((pts, seg) =>
+                pts.map(([lat, lng]) => toSegmentCurve(line, seg, lat, lng))
+            );
+            line.curves = line.origCurves.map(list => list.map(cp => ({ ...cp })));
+
+            applySaved(line);
+
+            line.waypoints = buildWaypoints(line);
+            const spline = generateSpline(line.waypoints, line.stations.length, SPLINE_SPAN);
+            line.coords = spline.trackCoords;
+            line.trackStationIdx = spline.stationIndices;
+            line.state.floatIdx = line.trackStationIdx[0] || 0;
+            line.state.stationIdx = 0;
+
+            return line;
+        }
+
+        /* ============================================================
+         * 4. 런타임 상태
+         * ============================================================ */
+        const LINES = [];
+        const LINE_BY_ID = {};
+
+        let map = null;
+        let mapEl = null;
+
+        let editing = null;
+        let isPlaying = true;
+        let speedMultiplier = 1;
+        let followTarget = null;
+        let activeLineId = null;
+
+        let drawMode = false;
+        let pendingAppend = null;
+        let appStarted = false;
+
+        const UNDO_LIMIT = 20;
+        const undoStack = [];
+
+        const draft = { points: [] };
+
+        /* ============================================================
+         * 5. 카카오 지도 헬퍼
+         * ============================================================ */
+        function toLatLng(lat, lng) {
+            return new kakao.maps.LatLng(lat, lng);
+        }
+
+        function toPath(coords) {
+            return coords.map(c => new kakao.maps.LatLng(c[0], c[1]));
+        }
+
+        function containerPointOf(lat, lng) {
+            return map.getProjection().containerPointFromCoords(toLatLng(lat, lng));
+        }
+
+        function pixelToLatLng(clientX, clientY) {
+            const rect = mapEl.getBoundingClientRect();
+            const pt = new kakao.maps.Point(clientX - rect.left, clientY - rect.top);
+            return map.getProjection().coordsFromContainerPoint(pt);
+        }
+
+        function distancePx(a, b) {
+            return Math.hypot(a.x - b.x, a.y - b.y);
+        }
+
+        function setLinePath(polyline, coords) {
+            if (!polyline) return;
+            if (!coords || coords.length < 2) {
+                polyline.setMap(null);
+                return;
+            }
+            polyline.setPath(toPath(coords));
+            if (!polyline.getMap()) polyline.setMap(map);
+        }
+
+        function makeOverlay(lat, lng, element, opt) {
+            const o = (opt || {});
+            return new kakao.maps.CustomOverlay({
+                position: toLatLng(lat, lng),
+                content: element,
+                xAnchor: typeof o.xAnchor === 'number' ? o.xAnchor : 0.5,
+                yAnchor: typeof o.yAnchor === 'number' ? o.yAnchor : 0.5,
+                zIndex: o.zIndex || 300,
+                clickable: o.clickable !== false
+            });
+        }
+
+        /* ============================================================
+         * 6. 선로 레이어
+         * ============================================================ */
+        function createTrackLayers(line) {
+            const glow = new kakao.maps.Polyline({
+                path: [], strokeWeight: 10, strokeColor: line.color,
+                strokeOpacity: 0.2, strokeStyle: 'solid'
+            });
+            const main = new kakao.maps.Polyline({
+                path: [], strokeWeight: 4.5, strokeColor: line.color,
+                strokeOpacity: 0.95, strokeStyle: 'solid'
+            });
+            const dash = new kakao.maps.Polyline({
+                path: [], strokeWeight: 1.3, strokeColor: '#ffffff',
+                strokeOpacity: 0.5, strokeStyle: 'solid', dashStyle: 'shortdash'
+            });
+            const trail = new kakao.maps.Polyline({
+                path: [], strokeWeight: 5, strokeColor: '#4ade80',
+                strokeOpacity: 0.9, strokeStyle: 'solid'
+            });
+
+            line.layers = { glow, main, dash, trail };
+            setLinePath(glow, line.coords);
+            setLinePath(main, line.coords);
+            setLinePath(dash, line.coords);
+            setLinePath(trail, []);
+        }
+
+        function refreshLinePaths(line) {
+            if (!line.layers) return;
+            setLinePath(line.layers.glow, line.coords);
+            setLinePath(line.layers.main, line.coords);
+            setLinePath(line.layers.dash, line.coords);
+        }
+
+        function setTrail(line, coords) {
+            if (!line.layers || !line.layers.trail) return;
+            setLinePath(line.layers.trail, coords);
+        }
+
+        /* ============================================================
+         * 7. 역 마커 (CustomOverlay + 드래그/롱프레스/클릭)
+         * ============================================================ */
+        function stationInnerHtml(line, idx) {
+            const st = line.stations[idx];
+            const offsetClass = (line.labelOffsets && line.labelOffsets[idx]) || 'left-7 top-0';
+            const pulseId = `pulse-${line.id}-${idx}`;
+
+            if (st.isTransfer) {
+                return `
+                <div class="station-node relative flex items-center justify-center w-7 h-7" id="st-marker-${line.id}-${idx}">
+                    <div id="${pulseId}" class="pulse-ring hidden"></div>
+                    <div class="w-5 h-5 rounded-full bg-white shadow-md flex items-center justify-center overflow-hidden" style="border:2px solid ${line.colorDark};">
+                        <svg viewBox="0 0 24 24" class="w-4 h-4">
+                            <circle cx="12" cy="12" r="10" fill="${line.colorDark}"/>
+                            <circle cx="12" cy="12" r="4" fill="#ffffff"/>
+                        </svg>
+                    </div>
+                    <div class="absolute ${offsetClass} whitespace-nowrap text-white px-1 py-0.5 rounded text-[9px] font-black shadow-md border border-white/80" style="background:${line.color};">
+                        ${st.code}
+                    </div>
+                </div>`;
+            }
+
+            return `
+                <div class="station-node relative flex items-center justify-center w-6 h-6" id="st-marker-${line.id}-${idx}">
+                    <div id="${pulseId}" class="pulse-ring hidden"></div>
+                    <div class="w-3.5 h-3.5 rounded-full bg-white shadow-md" style="border:3px solid ${st.isFuture ? '#f59e0b' : line.color};"></div>
+                    <div class="absolute ${offsetClass} whitespace-nowrap text-white px-1 py-0.5 rounded text-[9px] font-black shadow border border-white/80" style="background:${st.isFuture ? '#f59e0b' : line.color};">
+                        ${st.code}
+                    </div>
+                </div>`;
+        }
+
+        function buildStationMarker(line, idx) {
+            const st = line.stations[idx];
+            const el = document.createElement('div');
+            el.className = 'station-wrap';
+            el.dataset.lineId = line.id;
+            el.dataset.stationIdx = String(idx);
+            el.innerHTML = stationInnerHtml(line, idx);
+
+            const overlay = makeOverlay(st.lat, st.lng, el, {
+                xAnchor: 0.5, yAnchor: 0.5,
+                zIndex: 300 + (line.index * 20) + idx
+            });
+            overlay.setMap(map);
+
+            const handle = {
+                idx,
+                el,
+                overlay,
+                dragEnabled: false,
+                getElement: () => el,
+                setLatLng: (a, b) => {
+                    const lat = Array.isArray(a) ? a[0] : a;
+                    const lng = Array.isArray(a) ? a[1] : b;
+                    overlay.setPosition(toLatLng(lat, lng));
+                },
+                openPopup: () => openStationCard(line, idx),
+                closePopup: () => closeStationCard(),
+                setVisible: (on) => overlay.setMap(on ? map : null),
+                setZIndex: (z) => overlay.setZIndex(z)
+            };
+
+            attachStationInteractions(handle, line, idx);
+            return handle;
+        }
+
+        // 클릭 / 길게 누르기 / 드래그를 하나의 포인터 핸들러로 처리
+        function attachStationInteractions(handle, line, idx) {
+            const el = handle.el;
+            let pressTimer = null;
+            let downX = 0;
+            let downY = 0;
+            let dragging = false;
+            let moved = false;
+            let longPressed = false;
+
+            const clearPress = () => {
+                if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+            };
+
+            el.addEventListener('pointerdown', ev => {
+                if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+                downX = ev.clientX;
+                downY = ev.clientY;
+                moved = false;
+                longPressed = false;
+                clearPress();
+
+                // 길게 누르기 → 편집 모드
+                pressTimer = setTimeout(() => {
+                    pressTimer = null;
+                    if (moved) return;
+                    longPressed = true;
+                    if (ev.pointerType !== 'mouse' && navigator.vibrate) {
+                        try { navigator.vibrate(18); } catch (e) { /* 무시 */ }
+                    }
+                    closeStationCard();
+                    enterEditMode(line, idx);
+                }, 550);
+
+                if (handle.dragEnabled) {
+                    dragging = true;
+                    try { el.setPointerCapture(ev.pointerId); } catch (e) { /* 무시 */ }
+                    map.setDraggable(false);
+                    el.classList.add('editing');
+                    closeStationCard();
+                }
+            });
+
+            el.addEventListener('pointermove', ev => {
+                if (!dragging) {
+                    if (Math.abs(ev.clientX - downX) > 10 || Math.abs(ev.clientY - downY) > 10) {
+                        moved = true;
+                        clearPress();
+                    }
+                    return;
+                }
+                moved = true;
+                clearPress();
+                const ll = pixelToLatLng(ev.clientX, ev.clientY);
+                applyStationCoords(line, idx, ll.getLat(), ll.getLng(), false, true);
+            });
+
+            const endDrag = ev => {
+                clearPress();
+                if (!dragging) return;
+                dragging = false;
+                map.setDraggable(true);
+                el.classList.remove('editing');
+                if (moved) {
+                    const ll = pixelToLatLng(ev.clientX, ev.clientY);
+                    applyStationCoords(line, idx, ll.getLat(), ll.getLng(), true, false);
+                    showToast(`${line.shortLabel} ${line.stations[idx].code} 위치를 저장했습니다`);
+                }
+            };
+
+            el.addEventListener('pointerup', endDrag);
+            el.addEventListener('pointercancel', endDrag);
+
+            el.addEventListener('click', ev => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                if (longPressed) { longPressed = false; return; }
+                if (moved) return;
+                if (pendingAppend) { commitAppend(line.stations[idx].lat, line.stations[idx].lng); return; }
+                if (drawMode) { addDraftPointFromStation(line, idx); return; }
+                if (editing && editing.line === line && editing.idx === idx) return;
+                selectLine(line.id);
+                openStationCard(line, idx);
+            });
+        }
+
+        /* ============================================================
+         * 8. 곡선 핸들
+         * ============================================================ */
+        function getCurvePointLatLng(line, segIdx, pointIdx) {
+            const list = line.curves[segIdx];
+            if (!list || !list[pointIdx]) return null;
+            return fromSegmentCurve(line, segIdx, list[pointIdx]);
+        }
+
+        function buildCurveHandles(line) {
+            line.curves.forEach((list, segIdx) => {
+                list.forEach((cp, pointIdx) => {
+                    const p = getCurvePointLatLng(line, segIdx, pointIdx);
+                    if (!p) return;
+
+                    const el = document.createElement('div');
+                    el.className = 'curve-handle';
+                    el.innerHTML = '<div class="curve-handle-dot"></div>';
+
+                    const overlay = makeOverlay(p.lat, p.lng, el, {
+                        xAnchor: 0.5, yAnchor: 0.5, zIndex: 900
+                    });
+
+                    const label = `${line.shortLabel} ${line.stations[segIdx].code}–${line.stations[segIdx + 1].code}`;
+                    let dragging = false;
+
+                    el.addEventListener('pointerdown', ev => {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        dragging = true;
+                        try { el.setPointerCapture(ev.pointerId); } catch (e) { /* 무시 */ }
+                        map.setDraggable(false);
+                    });
+
+                    el.addEventListener('pointermove', ev => {
+                        if (!dragging) return;
+                        const ll = pixelToLatLng(ev.clientX, ev.clientY);
+                        setCurvePoint(line, segIdx, pointIdx, ll.getLat(), ll.getLng());
+                        rebuildTrackGeometry(line, currentSegmentProgress(line), true);
+                    });
+
+                    el.addEventListener('pointerup', () => {
+                        if (!dragging) return;
+                        dragging = false;
+                        map.setDraggable(true);
+                        rebuildTrackGeometry(line, currentSegmentProgress(line), false);
+                        persistLine(line);
+                        showToast(`${label} 구간 곡선을 저장했습니다`);
+                    });
+
+                    el.addEventListener('dblclick', ev => {
+                        ev.stopPropagation();
+                        resetSegmentCurve(line, segIdx, pointIdx);
+                    });
+
+                    line.handles.push({ segIdx, pointIdx, marker: {
+                        setLatLng: (a, b) => {
+                            const lat = Array.isArray(a) ? a[0] : a;
+                            const lng = Array.isArray(a) ? a[1] : b;
+                            overlay.setPosition(toLatLng(lat, lng));
+                        },
+                        setMap: (m) => overlay.setMap(m),
+                        getMap: () => overlay.getMap(),
+                        setVisible: (on) => overlay.setMap(on ? map : null)
+                    }, label });
+                });
+            });
+        }
+
+        function refreshCurveHandles(line) {
+            line.handles.forEach(h => {
+                const p = getCurvePointLatLng(line, h.segIdx, h.pointIdx);
+                if (p) h.marker.setLatLng(p.lat, p.lng);
+            });
+        }
+
+        function showCurveHandles(line, show) {
+            line.handles.forEach(h => {
+                if (show) h.marker.setMap(map);
+                else h.marker.setMap(null);
+            });
+        }
+
+        function setCurvePoint(line, segIdx, pointIdx, lat, lng) {
+            const list = line.curves[segIdx];
+            if (!list || pointIdx < 0 || pointIdx >= list.length) return false;
+            list[pointIdx] = toSegmentCurve(line, segIdx, lat, lng);
+            line.waypoints = buildWaypoints(line);
+            return true;
+        }
+
+        function resetSegmentCurve(line, segIdx, pointIdx) {
+            const orig = line.origCurves[segIdx];
+            if (!orig || !orig[pointIdx]) return;
+            line.curves[segIdx][pointIdx] = { ...orig[pointIdx] };
+            line.waypoints = buildWaypoints(line);
+            rebuildTrackGeometry(line, currentSegmentProgress(line), false);
+            persistLine(line);
+            showToast(`${line.shortLabel} ${line.stations[segIdx].code}–${line.stations[segIdx + 1].code} 구간 곡선을 되돌렸습니다`);
+        }
+
+        /* ============================================================
+         * 9. 열차 마커
+         * ============================================================ */
+        function makeTrainMarker(line) {
+            const el = document.createElement('div');
+            el.style.cssText = 'position:relative;width:40px;height:40px;pointer-events:none;';
+            el.innerHTML = `
+                <div id="train-rotator-${line.id}" class="relative w-10 h-10 flex items-center justify-center" style="transform: rotate(305deg); will-change: transform;">
+                    <div class="train-headlight"></div>
+                    <div class="absolute w-6 h-8 rounded-full blur-sm animate-pulse" style="background:${line.color}66;"></div>
+                    <svg viewBox="0 0 36 48" class="w-7 h-9 relative z-10" style="filter:drop-shadow(0 3px 5px rgba(0,0,0,0.45));">
+                        <rect x="7" y="4" width="22" height="40" rx="8" fill="#f8fafc" stroke="#1e293b" stroke-width="2"/>
+                        <path d="M8,12 C8,7 12,5 18,5 C24,5 28,7 28,12 L28,38 C28,41 25,43 18,43 C11,43 8,41 8,38 Z" fill="${line.color}"/>
+                        <path d="M10,11 C10,8 13,7 18,7 C23,7 26,8 26,11 L25,16 L11,16 Z" fill="#0f172a"/>
+                        <rect x="13" y="20" width="10" height="16" rx="2" fill="${line.colorDark}" stroke="#f8fafc" stroke-width="0.8"/>
+                        <circle cx="12" cy="6.5" r="1.5" fill="#fef08a"/>
+                        <circle cx="24" cy="6.5" r="1.5" fill="#fef08a"/>
+                    </svg>
+                </div>`;
+
+            const startIdx = line.trackStationIdx[0] || 0;
+            const start = line.coords[startIdx] || [37.5455, 126.8560];
+            const overlay = makeOverlay(start[0], start[1], el, {
+                xAnchor: 0.5, yAnchor: 0.5, zIndex: 2000 + line.index * 40, clickable: false
+            });
+            overlay.setMap(map);
+
+            return {
+                setLatLng: (a, b) => {
+                    const lat = Array.isArray(a) ? a[0] : a;
+                    const lng = Array.isArray(a) ? a[1] : b;
+                    overlay.setPosition(toLatLng(lat, lng));
+                },
+                setMap: (m) => overlay.setMap(m),
+                getMap: () => overlay.getMap()
+            };
+        }
+
+        /* ============================================================
+         * 10. 배경 참고 레이어 (지구·수계·기존 철도·장래연장·레이블)
+         * ============================================================ */
+        const EXISTING_RAIL_LINES = [
+            {
+                name: '5호선(화곡~김포공항)',
+                color: '#996CAC',
+                weight: 2.2,
+                points: [
+                    { stationRef: { lineId: 'daegang', idx: 3 }, lat: 37.5416, lng: 126.8403 },
+                    { lat: 37.5487, lng: 126.8360 },
+                    { lat: 37.5586, lng: 126.8376 },
+                    { lat: 37.5623, lng: 126.8014 }
+                ]
+            },
+            {
+                name: '9호선(개화~당산)',
+                color: '#B8860B',
+                weight: 2.2,
+                points: [
+                    { lat: 37.5784, lng: 126.7978 },
+                    { lat: 37.5623, lng: 126.8014 },
+                    { lat: 37.5637, lng: 126.8130 },
+                    { lat: 37.5675, lng: 126.8211 },
+                    { lat: 37.5601, lng: 126.8360 },
+                    { lat: 37.5526, lng: 126.8450 },
+                    { stationRef: { lineId: 'daegang', idx: 4 }, lat: 37.5508, lng: 126.8638 },
+                    { stationRef: { lineId: 'daegang', idx: 5 }, lat: 37.5470, lng: 126.8748 },
+                    { lat: 37.5443, lng: 126.8830 },
+                    { lat: 37.5378, lng: 126.8939 },
+                    { stationRef: { lineId: 'daegang', idx: 6 }, lat: 37.5344, lng: 126.9025 }
+                ]
+            },
+            {
+                name: '2호선(당산~홍대입구)',
+                color: '#2b7a3d',
+                weight: 2.2,
+                points: [
+                    { stationRef: { lineId: 'daegang', idx: 6 }, lat: 37.5344, lng: 126.9025 },
+                    { lat: 37.5497, lng: 126.9137 },
+                    { stationRef: { lineId: 'daegang', idx: 7 }, lat: 37.5572, lng: 126.9250 }
+                ]
+            },
+            {
+                name: '공항철도(계양~홍대입구)',
+                color: '#0090d4',
+                weight: 2.2,
+                points: [
+                    { lat: 37.5711, lng: 126.7364 },
+                    { lat: 37.5623, lng: 126.8014 },
+                    { lat: 37.5601, lng: 126.8360 },
+                    { lat: 37.5690, lng: 126.8650 },
+                    { stationRef: { lineId: 'daegang', idx: 7 }, lat: 37.5572, lng: 126.9250 }
+                ]
+            }
+        ];
+
+        function existingLineCoords(entry) {
+            return entry.points.map(p => {
+                if (p.stationRef) {
+                    const target = LINE_BY_ID[p.stationRef.lineId];
+                    const st = target && target.stations[p.stationRef.idx];
+                    if (st) return [st.lat, st.lng];
+                }
+                return [p.lat, p.lng];
+            });
+        }
+
+        let baseItems = [];
+
+        function clearVectorBase() {
+            baseItems.forEach(o => { try { o.setMap(null); } catch (e) { /* 무시 */ } });
+            baseItems = [];
+        }
+
+        function addBaseItem(o) {
+            o.setMap(map);
+            baseItems.push(o);
+        }
+
+        function addBasePolyline(coords, opt) {
+            if (!coords || coords.length < 2) return;
+            const pl = new kakao.maps.Polyline({
+                path: toPath(coords),
+                strokeWeight: opt.weight || 2,
+                strokeColor: opt.color || '#64748b',
+                strokeOpacity: typeof opt.opacity === 'number' ? opt.opacity : 0.5,
+                strokeStyle: 'solid',
+                dashStyle: opt.dash || undefined
+            });
+            addBaseItem(pl);
+        }
+
+        function addBaseLabel(lat, lng, html, opt) {
+            const o = opt || {};
+            const el = document.createElement('div');
+            el.style.cssText = 'pointer-events:none;white-space:nowrap;';
+            el.innerHTML = html;
+            const overlay = makeOverlay(lat, lng, el, {
+                xAnchor: typeof o.xAnchor === 'number' ? o.xAnchor : 0.5,
+                yAnchor: typeof o.yAnchor === 'number' ? o.yAnchor : 0.5,
+                zIndex: o.zIndex || 5,
+                clickable: false
+            });
+            addBaseItem(overlay);
+        }
+
+        function buildVectorBaseMap() {
+            clearVectorBase();
+
+            // 1) 지구 폴리곤
+            const districts = [
+                { coords: [[37.5510, 126.7780], [37.5502, 126.7902], [37.5428, 126.7920], [37.5390, 126.7842], [37.5424, 126.7772]], color: '#0e7490' },
+                { coords: [[37.5372, 126.7912], [37.5364, 126.8030], [37.5286, 126.8044], [37.5268, 126.7950], [37.5310, 126.7900]], color: '#94a3b8' },
+                { coords: [[37.5480, 126.8300], [37.5470, 126.8720], [37.5380, 126.9100], [37.5280, 126.9100], [37.5270, 126.8400], [37.5350, 126.8230]], color: '#64748b' }
+            ];
+
+            districts.forEach(d => {
+                const poly = new kakao.maps.Polygon({
+                    path: toPath(d.coords),
+                    strokeWeight: 1.1,
+                    strokeColor: '#475569',
+                    strokeOpacity: 0.45,
+                    fillColor: d.color,
+                    fillOpacity: 0.08
+                });
+                addBaseItem(poly);
+            });
+
+            // 2) 수계
+            addBasePolyline([[37.5290, 126.9300], [37.5380, 126.9080], [37.5480, 126.8900], [37.5680, 126.8450], [37.5880, 126.8000], [37.6100, 126.7700]],
+                { weight: 15, color: '#93c5fd', opacity: 0.55 });
+            addBasePolyline([[37.5290, 126.7150], [37.5210, 126.7350], [37.5160, 126.7530], [37.5110, 126.7700]],
+                { weight: 4, color: '#93c5fd', opacity: 0.55 });
+
+            // 3) 기존 철도망
+            EXISTING_RAIL_LINES.forEach(entry => {
+                addBasePolyline(existingLineCoords(entry), { weight: entry.weight, color: entry.color, opacity: 0.42 });
+            });
+
+            // 4) 장래 연장 점선
+            LINES.forEach(line => {
+                if (!line.future || !Array.isArray(line.future.offsets) || line.future.offsets.length < 2) return;
+
+                const anchorSt = (line.future.anchor === 'first')
+                    ? line.stations[0]
+                    : line.stations[line.stations.length - 1];
+                const futureCoords = line.future.offsets.map(([dLat, dLng]) => [anchorSt.lat + dLat, anchorSt.lng + dLng]);
+
+                addBasePolyline(futureCoords, { weight: 3, color: line.color, opacity: 0.75, dash: 'dash' });
+
+                const last = futureCoords[futureCoords.length - 1];
+                addBaseLabel(last[0], last[1],
+                    `<div style="background:${line.color};color:#fff;font-weight:900;font-size:9px;padding:2px 6px;border-radius:5px;box-shadow:0 2px 6px rgba(0,0,0,0.25);border:1px solid #fff;">${line.future.label}</div>`,
+                    { zIndex: 6 });
+            });
+
+            // 5) 지구명 / 행정구역 레이블
+            const geoLabels = [
+                { text: '부천 대장지구', lat: 37.5455, lng: 126.7830, size: '10px', major: true },
+                { text: '오정구', lat: 37.5300, lng: 126.7990, size: '10px', major: false },
+                { text: '신월동', lat: 37.5290, lng: 126.8340, size: '10px', major: false },
+                { text: '화곡동', lat: 37.5390, lng: 126.8480, size: '10px', major: false },
+                { text: '등촌동', lat: 37.5545, lng: 126.8630, size: '10px', major: false },
+                { text: '염창동', lat: 37.5505, lng: 126.8770, size: '10px', major: false },
+                { text: '당산 · 영등포', lat: 37.5290, lng: 126.9050, size: '11px', major: true },
+                { text: '홍대입구 · 마포', lat: 37.5610, lng: 126.9250, size: '11px', major: true },
+                { text: '김포국제공항', lat: 37.5640, lng: 126.8014, size: '9px', major: false },
+                { text: '여의도', lat: 37.5240, lng: 126.9240, size: '10px', major: false }
+            ];
+
+            geoLabels.forEach(lbl => {
+                const color = lbl.major ? 'rgba(30,41,59,0.72)' : 'rgba(71,85,105,0.62)';
+                addBaseLabel(lbl.lat, lbl.lng,
+                    `<div style="font-size:${lbl.size};font-weight:${lbl.major ? 800 : 700};color:${color};letter-spacing:0.03em;text-shadow:0 1px 2px rgba(255,255,255,0.95);">${lbl.text}</div>`,
+                    { zIndex: 4 });
+            });
+        }
+
+        /* ============================================================
+         * 11. 역 카드 (팝업 대체)
+         * ============================================================ */
+        const stationCardEl = document.getElementById('station-card');
+        const stationCardHeadEl = document.getElementById('station-card-head');
+        const stationCardLineEl = document.getElementById('station-card-line');
+        const stationCardCoordsEl = document.getElementById('station-card-coords');
+        const stationCardTitleEl = document.getElementById('station-card-title');
+        const stationCardBodyEl = document.getElementById('station-card-body');
+
+        let stationCardState = null;
+
+        function closeStationCard() {
+            stationCardState = null;
+            if (stationCardEl) stationCardEl.classList.add('hidden');
+        }
+
+        function openStationCard(line, idx) {
+            if (!line || !line.stations[idx]) return;
+            if (editing) exitEditMode();
+
+            stationCardState = { line, idx };
+            const st = line.stations[idx];
+
+            stationCardHeadEl.style.background = `linear-gradient(90deg, ${line.color}, ${line.colorDark})`;
+            stationCardLineEl.textContent = `${line.shortLabel} ${st.code}`;
+            stationCardCoordsEl.textContent = `${st.lat.toFixed(4)}, ${st.lng.toFixed(4)}`;
+            stationCardTitleEl.textContent = `${st.name}역`;
+            stationCardBodyEl.innerHTML = buildStationCardBody(line, idx);
+
+            const isUser = !!line.isUser;
+            stationCardEl.classList.remove('hidden');
+
+            // 위치 편집
+            const editBtn = stationCardBodyEl.querySelector('[data-card-edit="1"]');
+            if (editBtn) {
+                editBtn.addEventListener('click', ev => {
+                    ev.preventDefault();
+                    closeStationCard();
+                    enterEditMode(line, idx);
+                });
+            }
+
+            // 이름 변경
+            const renameBtn = stationCardBodyEl.querySelector('[data-rename-apply="1"]');
+            const renameInput = stationCardBodyEl.querySelector('[data-rename-input="1"]');
+            if (renameBtn && renameInput) {
+                renameBtn.addEventListener('click', ev => {
+                    ev.preventDefault();
+                    const v = (renameInput.value || '').trim();
+                    if (!v) { showToast('역 이름을 입력하세요'); return; }
+                    const target = line.stations[idx];
+                    target.name = v;
+                    target.displayName = `${target.code} ${v}`;
+                    saveUserLineMeta(line);
+                    if (activeLineId === line.id) renderTimeline(line);
+                    closeStationCard();
+                    showToast(`${target.code} 이름을 "${v}"(으)로 변경했습니다`);
+                });
+            }
+
+            // 역 추가
+            const appendBtn = stationCardBodyEl.querySelector('[data-card-append="1"]');
+            if (appendBtn) {
+                appendBtn.addEventListener('click', ev => {
+                    ev.preventDefault();
+                    closeStationCard();
+                    appendStationToUserLine(line);
+                });
+            }
+
+            // 역 삭제
+            const delBtn = stationCardBodyEl.querySelector('[data-card-delete="1"]');
+            if (delBtn) {
+                delBtn.addEventListener('click', ev => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    closeStationCard();
+                    deleteUserStation(line, idx);
+                });
+            }
+            const blockedBtn = stationCardBodyEl.querySelector('[data-card-delete-blocked="1"]');
+            if (blockedBtn) {
+                blockedBtn.addEventListener('click', ev => {
+                    ev.preventDefault();
+                    showToast('역이 2개뿐이라 삭제할 수 없습니다 · 먼저 [역 추가]로 역을 늘리세요');
+                });
+            }
+
+            // 이 노선 삭제
+            const lineDelBtn = stationCardBodyEl.querySelector('[data-card-line-delete="1"]');
+            if (lineDelBtn) {
+                lineDelBtn.addEventListener('click', ev => {
+                    ev.preventDefault();
+                    closeStationCard();
+                    deleteUserLine(line);
+                });
+            }
+
+            if (isUser) {
+                // 카드가 하단 바에 가리지 않도록 위치한 역이 화면 아래면 살짝 올린다
+                const pt = containerPointOf(st.lat, st.lng);
+                const h = mapEl.clientHeight;
+                if (pt.y > h - 150) map.panBy(0, pt.y - (h - 150));
+            }
+        }
+
+        function buildStationCardBody(line, idx) {
+            const s = line.stations[idx];
+            const badges = (s.transfers && s.transfers.length > 0)
+                ? s.transfers.map(t => `<span class="inline-block px-2 py-0.5 rounded text-[11px] font-bold text-white shadow-sm" style="background-color:${t.color}">${t.name}</span>`).join(' ')
+                : `<span class="inline-block px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600">${line.shortLabel} 정거장</span>`;
+
+            return `
+                <div class="text-[11px] text-slate-500 font-bold mb-1">연계 및 환승 노선</div>
+                <div class="flex flex-wrap gap-1 mb-2">${badges}</div>
+                <div class="text-[11px] text-slate-500 font-bold mb-0.5">정밀 위치 및 주변 지구</div>
+                <p class="text-[11px] font-semibold text-slate-800 leading-snug">${s.area || '-'}</p>
+
+                ${line.isUser ? `
+                <div class="mt-2.5">
+                    <div class="text-[11px] text-slate-500 font-bold mb-1">역 이름</div>
+                    <div class="flex gap-1">
+                        <input data-rename-input="1" value="${s.name}" maxlength="14"
+                               class="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-400">
+                        <button data-rename-apply="1" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold shrink-0 transition">변경</button>
+                    </div>
+                </div>` : ''}
+
+                <button data-card-edit="1" class="mt-2.5 w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-95 text-white text-[11px] font-black shadow transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
+                    위치 편집 (길게 누르기도 동일)
+                </button>
+
+                ${line.isUser ? `
+                <div class="grid grid-cols-2 gap-1.5 mt-2">
+                    <button data-card-append="1" title="이 노선 끝에 역을 추가합니다"
+                            class="px-2 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white text-[11px] font-black shadow transition">역 추가</button>
+                    ${line.stations.length > 2 ? `
+                    <button data-card-delete="1" title="이 역을 노선에서 삭제합니다"
+                            class="px-2 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white text-[11px] font-black shadow transition">이 역 삭제</button>` : `
+                    <button data-card-delete-blocked="1" title="노선에는 역이 최소 2개 있어야 합니다"
+                            class="px-2 py-2 rounded-xl bg-slate-200 text-slate-400 text-[11px] font-black cursor-not-allowed">삭제 불가</button>`}
+                </div>
+                ${line.stations.length > 2
+                    ? `<p class="mt-1.5 text-[10px] text-slate-400 text-center leading-tight">지운 역은 아래 [되돌리기]로 복구할 수 있습니다</p>`
+                    : `<p class="mt-1.5 text-[10px] text-amber-600 text-center leading-tight font-bold">역이 2개뿐이라 삭제할 수 없습니다 · 먼저 [역 추가]로 역을 늘리세요</p>`}
+                <button data-card-line-delete="1" class="mt-1.5 w-full px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 text-[10px] font-bold transition">이 노선 삭제</button>` : `
+                <p class="mt-1.5 text-[10px] text-slate-400 text-center leading-tight">기본 노선은 역 추가/삭제가 보호됩니다</p>`}
+            `;
+        }
+
+        /* ============================================================
+         * 12. 편집 엔진
+         * ============================================================ */
+        const coordEditorEl = document.getElementById('coord-editor');
+        const editorCodeEl = document.getElementById('editor-code');
+        const editorTitleEl = document.getElementById('editor-title');
+        const editorSubtitleEl = document.getElementById('editor-subtitle');
+        const editorLatEl = document.getElementById('editor-lat');
+        const editorLngEl = document.getElementById('editor-lng');
+        const editorHintEl = document.getElementById('editor-hint');
+
+        function showEditorHint(msg, type) {
+            if (!editorHintEl) return;
+            editorHintEl.textContent = msg || '';
+            editorHintEl.className = 'mt-1.5 text-[10px] font-semibold min-h-[14px] '
+                + (type === 'ok' ? 'text-emerald-600' : (type === 'warn' ? 'text-rose-600' : 'text-amber-700'));
+        }
+
+        function currentSegmentProgress(line) {
+            const st = line.state;
+            const len = line.stations.length;
+            const fromIdx = clamp(st.stationIdx, 0, len - 1);
+            const toIdx = clamp(fromIdx + st.direction, 0, len - 1);
+            const startPos = line.trackStationIdx[fromIdx];
+            const endPos = line.trackStationIdx[toIdx];
+            const span = Math.abs(endPos - startPos) || 1;
+            return clamp(Math.abs(st.floatIdx - startPos) / span, 0, 1);
+        }
+
+        function rebuildTrackGeometry(line, progress, light) {
+            const regen = generateSpline(line.waypoints, line.stations.length, SPLINE_SPAN);
+            line.coords = regen.trackCoords;
+            line.trackStationIdx = regen.stationIndices;
+
+            refreshLinePaths(line);
+            setTrail(line, []);
+
+            if (!light) buildVectorBaseMap();
+
+            line.stations.forEach((s, i) => {
+                if (light && editing && editing.line === line && editing.idx === i) return;
+                if (line.markers[i]) line.markers[i].setLatLng(s.lat, s.lng);
+            });
+
+            refreshCurveHandles(line);
+
+            const st = line.state;
+            const len = line.stations.length;
+            const fromIdx = clamp(st.stationIdx, 0, len - 1);
+            const toIdx = clamp(fromIdx + st.direction, 0, len - 1);
+            const startPos = line.trackStationIdx[fromIdx];
+            const endPos = line.trackStationIdx[toIdx];
+            st.stationIdx = fromIdx;
+            st.floatIdx = startPos + (endPos - startPos) * (progress == null ? 0 : progress);
+
+            if (line.train) {
+                const at = line.coords[clamp(Math.round(st.floatIdx), 0, line.coords.length - 1)];
+                if (at) line.train.setLatLng(at[0], at[1]);
+            }
+        }
+
+        function setStationModelCoords(line, idx, lat, lng) {
+            if (!line.stations[idx]) return;
+            line.stations[idx].lat = clamp(lat, -90, 90);
+            line.stations[idx].lng = clamp(lng, -180, 180);
+            line.waypoints = buildWaypoints(line);
+        }
+
+        function syncEditorFields(line, idx) {
+            const s = line.stations[idx];
+            if (!s) return;
+            if (editorCodeEl) {
+                editorCodeEl.textContent = s.code;
+                editorCodeEl.style.background = line.color;
+            }
+            if (editorTitleEl) editorTitleEl.textContent = `${s.displayName} 위치 편집`;
+            if (editorSubtitleEl) editorSubtitleEl.textContent = `${line.label} · 마커를 끌거나 지도를 더블클릭하면 그 자리로 이동합니다`;
+            if (editorLatEl && document.activeElement !== editorLatEl) editorLatEl.value = s.lat.toFixed(5);
+            if (editorLngEl && document.activeElement !== editorLngEl) editorLngEl.value = s.lng.toFixed(5);
+
+            if (stationCardState && stationCardState.line === line && stationCardState.idx === idx && stationCardCoordsEl) {
+                stationCardCoordsEl.textContent = `${s.lat.toFixed(4)}, ${s.lng.toFixed(4)}`;
+            }
+        }
+
+        function applyStationCoords(line, idx, lat, lng, save, light) {
+            const progress = currentSegmentProgress(line);
+            setStationModelCoords(line, idx, lat, lng);
+            rebuildTrackGeometry(line, progress, !!light);
+            syncEditorFields(line, idx);
+
+            if (save) {
+                const ok = persistLine(line);
+                if (line.isUser) saveUserLineMeta(line);
+                if (!ok) showEditorHint('브라우저 저장이 차단되어 이번 세션에만 적용됩니다', 'warn');
+            }
+            return true;
+        }
+
+        function updateEditorDeleteButton(line, idx) {
+            const btn = document.getElementById('editor-delete');
+            if (!btn) return;
+            const canDelete = !!(line && line.isUser && line.stations[idx] && line.stations.length > 2);
+            btn.classList.toggle('hidden', !canDelete);
+            btn.textContent = canDelete ? `이 역 삭제 (${line.stations[idx].code})` : '이 역 삭제';
+        }
+
+        function enterEditMode(line, idx) {
+            if (drawMode) exitDrawMode(true);
+            closeStationCard();
+
+            if (editing && (editing.line !== line || editing.idx !== idx)) {
+                persistLine(editing.line);
+                clearEditingDecoration(editing.line, editing.idx);
+                showCurveHandles(editing.line, false);
+            }
+
+            editing = { line, idx };
+            selectLine(line.id);
+            setFollowMode('none');
+
+            const mk = line.markers[idx];
+            if (mk) mk.dragEnabled = true;
+            if (mk && mk.el) {
+                mk.el.classList.add('editing');
+                const node = mk.el.querySelector('.station-node');
+                if (node) node.classList.add('is-editing');
+            }
+
+            if (coordEditorEl) coordEditorEl.style.display = 'flex';
+            updateEditorDeleteButton(line, idx);
+            syncEditorFields(line, idx);
+            showCurveHandles(line, true);
+            showEditorHint('마커를 끌거나 지도를 더블클릭하세요 · 흰 점(곡선핸들)을 끌면 구간 선로가 휘어집니다', 'info');
+        }
+
+        function clearEditingDecoration(line, idx) {
+            const mk = line.markers[idx];
+            if (!mk) return;
+            mk.dragEnabled = false;
+            if (mk.el) {
+                mk.el.classList.remove('editing');
+                const node = mk.el.querySelector('.station-node');
+                if (node) node.classList.remove('is-editing');
+            }
+        }
+
+        function exitEditMode() {
+            if (editing) {
+                clearEditingDecoration(editing.line, editing.idx);
+                showCurveHandles(editing.line, false);
+            }
+            editing = null;
+            if (coordEditorEl) coordEditorEl.style.display = 'none';
+            if (editorHintEl) editorHintEl.textContent = '';
+        }
+
+        function applyEditorInputs(save) {
+            if (!editing) return;
+            const lat = Number(editorLatEl ? editorLatEl.value : NaN);
+            const lng = Number(editorLngEl ? editorLngEl.value : NaN);
+
+            if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+                showEditorHint('위도(-90~90)와 경도(-180~180)를 올바르게 입력하세요', 'warn');
+                return;
+            }
+
+            applyStationCoords(editing.line, editing.idx, lat, lng, save, false);
+            showEditorHint(save
+                ? `${editing.line.stations[editing.idx].code} 위치를 입력값으로 저장했습니다`
+                : '지도에 반영했습니다. [저장]을 누르면 보관됩니다', save ? 'ok' : 'info');
+        }
+
+        /* ============================================================
+         * 13. 대시보드 / 탭 / 타임라인
+         * ============================================================ */
+        const dashboardsEl = document.getElementById('dashboards');
+        const lineTabsEl = document.getElementById('line-tabs');
+        const timelineActiveEl = document.getElementById('timeline-active');
+        const activeStatusEl = document.getElementById('active-line-status');
+        const badgeRowEl = document.getElementById('badge-row');
+        const followSelect = document.getElementById('follow-select');
+
+        function renderBadges() {
+            if (!badgeRowEl) return;
+            badgeRowEl.innerHTML = LINES.map(l =>
+                `<span class="inline-flex items-center justify-center min-w-[20px] w-5 h-5 px-1 rounded-full text-white font-black text-[9px] ring-2 ring-slate-900" style="background:${l.color};">${l.badge}</span>`
+            ).join('');
+        }
+
+        function createDashboardCard(line) {
+            const card = document.createElement('div');
+            card.dataset.lineRow = line.id;
+            card.className = 'line-row cursor-pointer rounded-lg px-1.5 py-1 bg-slate-950/70 border border-slate-800';
+            card.innerHTML = `
+                <div class="flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${line.color};"></span>
+                    <span class="text-[10px] font-bold text-white truncate flex-1">${line.shortLabel}</span>
+                    <span id="dash-speed-${line.id}" class="text-[9px] font-mono text-amber-300 shrink-0">0</span>
+                    <button data-dir-line="${line.id}" class="dir-badge shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-800 text-slate-300 hover:bg-slate-700" title="${line.dirLabels[1]}">하행</button>
+                </div>
+                <div class="flex items-center gap-1 mt-0.5">
+                    <span id="dash-cur-${line.id}" class="text-[9px] text-slate-300 truncate w-[38%]">-</span>
+                    <div class="flex-1 h-1 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="dash-bar-${line.id}" class="h-full rounded-full transition-all duration-75" style="width:0%; background:${line.color};"></div>
+                    </div>
+                    <span id="dash-next-${line.id}" class="text-[9px] font-bold truncate w-[38%] text-right" style="color:${line.color};">-</span>
+                </div>
+            `;
+            card.addEventListener('click', ev => {
+                if (ev.target.closest('[data-dir-line]')) return;
+                selectLine(line.id);
+                focusLine(line);
+            });
+
+            const dirBtn = card.querySelector('[data-dir-line]');
+            if (dirBtn) {
+                dirBtn.addEventListener('click', ev => {
+                    ev.stopPropagation();
+                    selectLine(line.id);
+                    toggleDirection(line, false);
+                });
+            }
+
+            dashboardsEl.appendChild(card);
+        }
+
+        function createLineTab(line) {
+            const tab = document.createElement('button');
+            tab.dataset.lineTab = line.id;
+            tab.className = 'line-tab px-2 py-1 rounded-lg text-[10px] font-bold text-slate-600 flex items-center gap-1';
+            tab.innerHTML = `<span class="w-1.5 h-1.5 rounded-full" style="background:${line.color};"></span>${line.shortLabel}` +
+                (line.isUser ? `<span data-del-line="${line.id}" title="이 노선 삭제" class="ml-0.5 text-slate-400 hover:text-rose-600 font-black">✕</span>` : '');
+
+            tab.addEventListener('click', ev => {
+                const del = ev.target.closest('[data-del-line]');
+                if (del) {
+                    ev.stopPropagation();
+                    deleteUserLine(line);
+                    return;
+                }
+                selectLine(line.id);
+            });
+
+            lineTabsEl.appendChild(tab);
+        }
+
+        function renderTimeline(line) {
+            timelineActiveEl.innerHTML = '';
+            line.stations.forEach((st, idx) => {
+                const btn = document.createElement('button');
+                btn.id = `tl-btn-${line.id}-${idx}`;
+                btn.className = 'group relative flex flex-col items-center justify-center min-w-[46px] md:min-w-0 md:flex-1 py-0.5 px-1 rounded-lg transition-all hover:bg-slate-100 focus:outline-none';
+                btn.innerHTML = `
+                    <div class="relative flex items-center justify-center w-full mb-0.5">
+                        ${idx > 0 ? `<div class="absolute left-0 right-1/2 h-[2px]" style="background:${line.color}55;"></div>` : ''}
+                        ${idx < line.stations.length - 1 ? `<div class="absolute left-1/2 right-0 h-[2px]" style="background:${line.color}55;"></div>` : ''}
+                        <div id="tl-dot-${line.id}-${idx}" class="relative z-10 w-2.5 h-2.5 rounded-full border-2 border-white shadow transition-transform duration-300" style="background:${st.isTransfer ? '#f59e0b' : line.color};"></div>
+                    </div>
+                    <span id="tl-label-${line.id}-${idx}" class="text-[10px] font-bold text-slate-700 whitespace-nowrap">${st.code}</span>
+                    <span class="text-[9px] text-slate-500 font-medium leading-none truncate max-w-[60px]">${st.name}</span>
+                `;
+                btn.addEventListener('click', () => focusStation(line, idx, true));
+                timelineActiveEl.appendChild(btn);
+            });
+        }
+
+        function selectLine(lineId) {
+            const line = LINE_BY_ID[lineId];
+            if (!line) return;
+            activeLineId = lineId;
+
+            LINES.forEach(l => {
+                const tab = lineTabsEl.querySelector(`[data-line-tab="${l.id}"]`);
+                if (tab) {
+                    if (l.id === lineId) {
+                        tab.className = 'line-tab px-2 py-1 rounded-lg text-[10px] font-bold text-slate-900 bg-white shadow-sm flex items-center gap-1';
+                    } else {
+                        tab.className = 'line-tab px-2 py-1 rounded-lg text-[10px] font-bold text-slate-600 flex items-center gap-1';
+                    }
+                }
+                const row = dashboardsEl.querySelector(`[data-line-row="${l.id}"]`);
+                if (row) row.classList.toggle('is-active', l.id === lineId);
+            });
+
+            renderTimeline(line);
+            updateDashboard(line, line.state.stationIdx,
+                clamp(line.state.stationIdx + line.state.direction, 0, line.stations.length - 1),
+                currentSegmentProgress(line), 0, line.state.isDwelling);
+        }
+
+        function fitToCoords(coords, levelCap) {
+            if (!coords || coords.length < 2) return;
+            const bounds = new kakao.maps.LatLngBounds();
+            coords.forEach(c => bounds.extend(toLatLng(c[0], c[1])));
+            map.setBounds(bounds);
+            if (levelCap && map.getLevel() > levelCap) map.setLevel(levelCap);
+        }
+
+        function focusLine(line) {
+            setFollowMode('none');
+            fitToCoords(line.coords, 9);
+        }
+
+        function focusStation(line, idx, fly) {
+            const st = line.stations[idx];
+            selectLine(line.id);
+            setFollowMode('none');
+            if (fly && map.getLevel() > 4) map.setLevel(4);
+            map.panTo(toLatLng(st.lat, st.lng));
+            openStationCard(line, idx);
+        }
+
+        /* ============================================================
+         * 14. 노선 등록 / 삭제
+         * ============================================================ */
+        function registerLine(cfg) {
+            const line = createLine(cfg, LINES.length);
+            LINES.push(line);
+            LINE_BY_ID[line.id] = line;
+
+            createTrackLayers(line);
+            line.markers = line.stations.map((_, idx) => buildStationMarker(line, idx));
+            buildCurveHandles(line);
+            line.train = makeTrainMarker(line);
+
+            createDashboardCard(line);
+            createLineTab(line);
+            renderBadges();
+            rebuildFollowOptions();
+            updateDirectionBadge(line);
+            buildVectorBaseMap();
+
+            line.state.isDwelling = true;
+            line.state.dwellTimer = 0.15 + (line.index * 0.18);
+
+            return line;
+        }
+
+        function removeLineFromMap(line) {
+            if (line.train) line.train.setMap(null);
+            line.markers.forEach(mk => mk.setVisible(false));
+            line.handles.forEach(h => h.marker.setMap(null));
+            Object.keys(line.layers || {}).forEach(k => {
+                if (line.layers[k]) line.layers[k].setMap(null);
+            });
+        }
+
+        function deleteUserLine(line) {
+            if (!line || !line.isUser) return;
+
+            if (editing && editing.line === line) exitEditMode();
+            if (followTarget === line.id) setFollowMode('none');
+            if (stationCardState && stationCardState.line === line) closeStationCard();
+            if (pendingAppend && pendingAppend.line === line) cancelAppendMode(true);
+
+            removeLineFromMap(line);
+
+            const card = dashboardsEl.querySelector(`[data-line-row="${line.id}"]`);
+            if (card) card.remove();
+            const tab = lineTabsEl.querySelector(`[data-line-tab="${line.id}"]`);
+            if (tab) tab.remove();
+
+            const idx = LINES.indexOf(line);
+            if (idx >= 0) LINES.splice(idx, 1);
+            delete LINE_BY_ID[line.id];
+            LINES.forEach((l, i) => { l.index = i; });
+
+            writeUserLines(readUserLines().filter(x => x.id !== line.id));
+
+            for (let i = undoStack.length - 1; i >= 0; i -= 1) {
+                if (undoStack[i].lineId === line.id) undoStack.splice(i, 1);
+            }
+            updateUndoChip();
+
+            renderBadges();
+            rebuildFollowOptions();
+            buildVectorBaseMap();
+
+            if (activeLineId === line.id) {
+                if (LINES.length) selectLine(LINES[0].id);
+                else timelineActiveEl.innerHTML = '';
+            }
+
+            showToast(`"${line.label}" 노선을 삭제했습니다`);
+        }
+
+        /* ============================================================
+         * 15. 역 추가 / 역 삭제 / 되돌리기 (사용자 노선)
+         * ============================================================ */
+        const toastEl = document.getElementById('toast');
+        const toastBodyEl = document.getElementById('toast-body');
+        const undoChipEl = document.getElementById('undo-chip');
+        let toastTimer = null;
+
+        function showToast(msg) {
+            if (!toastEl || !toastBodyEl) return;
+            toastBodyEl.textContent = msg;
+            toastEl.classList.remove('hidden');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { toastEl.classList.add('hidden'); }, 2800);
+        }
+
+        function normalizeUserStations(line) {
+            line.stations.forEach((s, i) => {
+                if (/^새 역 \d+$/.test(s.name || '')) s.name = '새 역 ' + (i + 1);
+                const code = 'N' + (i + 1);
+                s.id = 'u' + i;
+                s.code = code;
+                s.displayName = code + ' ' + s.name;
+            });
+            line.labelOffsets = line.stations.map((_, i) => (i % 2 === 0 ? '-left-16 -top-2' : 'left-7 -top-2'));
+            const first = line.stations[0];
+            const last = line.stations[line.stations.length - 1];
+            line.dirLabels = { 1: (last ? last.name : '종점') + '행', '-1': (first ? first.name : '기점') + '행' };
+        }
+
+        function applyUserLineStructure(line, keepProgress) {
+            const wasEditing = !!(editing && editing.line === line);
+            const editingIdx = wasEditing ? editing.idx : -1;
+
+            normalizeUserStations(line);
+            line.origCurves = line.curves.map(list => list.map(cp => ({ ...cp })));
+            line.waypoints = buildWaypoints(line);
+
+            line.markers.forEach(mk => mk.setVisible(false));
+            line.handles.forEach(h => h.marker.setMap(null));
+            line.markers = [];
+            line.handles = [];
+
+            line.markers = line.stations.map((_, i) => buildStationMarker(line, i));
+            buildCurveHandles(line);
+
+            const st = line.state;
+            st.stationIdx = clamp(st.stationIdx, 0, line.stations.length - 1);
+            rebuildTrackGeometry(line, keepProgress ? currentSegmentProgress(line) : 0, false);
+            st.stationIdx = clamp(st.stationIdx, 0, line.stations.length - 1);
+            st.floatIdx = line.trackStationIdx[st.stationIdx] || 0;
+            st.isDwelling = true;
+            st.dwellTimer = 0;
+
+            persistLine(line);
+            saveUserLineMeta(line);
+            rebuildFollowOptions();
+            buildVectorBaseMap();
+            renderBadges();
+            updateDirectionBadge(line);
+
+            if (activeLineId === line.id) {
+                renderTimeline(line);
+                updateDashboard(line, st.stationIdx,
+                    clamp(st.stationIdx + st.direction, 0, line.stations.length - 1),
+                    currentSegmentProgress(line), 0, true);
+            }
+
+            editing = null;
+            if (wasEditing && editingIdx >= 0) {
+                enterEditMode(line, clamp(editingIdx, 0, line.stations.length - 1));
+            }
+
+            updateUndoChip();
+        }
+
+        function pushUserLineUndo(line, actionLabel) {
+            undoStack.push({
+                lineId: line.id,
+                actionLabel,
+                stations: line.stations.map(s => ({ ...s })),
+                curves: line.curves.map(list => list.map(cp => ({ ...cp })))
+            });
+            while (undoStack.length > UNDO_LIMIT) undoStack.shift();
+            updateUndoChip();
+        }
+
+        function updateUndoChip() {
+            if (!undoChipEl) return;
+            const top = undoStack[undoStack.length - 1];
+            if (!top) {
+                undoChipEl.classList.add('hidden');
+                undoChipEl.textContent = '되돌리기';
+                return;
+            }
+            undoChipEl.classList.remove('hidden');
+            undoChipEl.textContent = '되돌리기 · ' + top.actionLabel;
+        }
+
+        function applyUserLineUndo() {
+            const snap = undoStack.pop();
+            if (!snap) { showToast('되돌릴 작업이 없습니다'); updateUndoChip(); return; }
+
+            const line = LINE_BY_ID[snap.lineId];
+            if (!line || !line.isUser) {
+                showToast('노선이 없어 되돌릴 수 없습니다');
+                updateUndoChip();
+                return;
+            }
+
+            if (editing && editing.line === line) exitEditMode();
+            closeStationCard();
+
+            line.stations = snap.stations.map(s => ({ ...s }));
+            line.curves = snap.curves.map(list => list.map(cp => ({ ...cp })));
+            line.origStations = line.stations.map(s => ({ lat: s.lat, lng: s.lng }));
+
+            applyUserLineStructure(line, false);
+            renderBadges();
+            showToast(snap.actionLabel + ' 작업을 되돌렸습니다 (' + line.stations.length + '역)');
+        }
+
+        function deleteUserStation(line, idx) {
+            if (!line || !line.isUser) {
+                showToast('기본 노선의 역은 삭제할 수 없습니다');
+                return;
+            }
+            if (!line.stations[idx]) return;
+            if (line.stations.length <= 2) {
+                showToast('역이 2개뿐이라 삭제할 수 없습니다 · 먼저 [역 추가]로 역을 늘리세요');
+                return;
+            }
+
+            const target = line.stations[idx];
+            const n = line.stations.length;
+
+            pushUserLineUndo(line, '역 삭제');
+
+            if (editing && editing.line === line && editing.idx === idx) exitEditMode();
+
+            line.stations.splice(idx, 1);
+            line.origStations.splice(idx, 1);
+
+            if (idx === 0) {
+                line.curves.splice(0, 1);
+            } else if (idx === n - 1) {
+                line.curves.splice(n - 2, 1);
+            } else {
+                line.curves.splice(idx, 1);
+                line.curves[idx - 1] = [{ t: 0.5, perp: 0 }];
+            }
+
+            if (editing && editing.line === line && editing.idx > idx) editing.idx -= 1;
+
+            applyUserLineStructure(line, false);
+            showToast(`${target.code} ${target.name} 역을 삭제했습니다 · [되돌리기]로 복구할 수 있습니다`);
+        }
+
+        /* ---------- 역 추가 ---------- */
+        const appendPanelEl = document.getElementById('append-panel');
+        const appendHintEl = document.getElementById('append-hint');
+        let appendPreviewOverlay = null;
+        let appendPreviewCircle = null;
+
+        function setAppendHint(msg, type) {
+            if (!appendHintEl) return;
+            appendHintEl.textContent = msg;
+            appendHintEl.className = 'text-[10px] leading-tight mt-0.5 '
+                + (type === 'warn' ? 'text-rose-300' : (type === 'ok' ? 'text-emerald-300' : 'text-slate-300'));
+        }
+
+        function appendStationToUserLine(line) {
+            if (!line || !line.isUser) {
+                showToast('사용자 노선에서만 역을 추가할 수 있습니다');
+                return;
+            }
+            if (drawMode) exitDrawMode(false);
+            if (editing) exitEditMode();
+            closeStationCard();
+            selectLine(line.id);
+            setFollowMode('none');
+
+            pendingAppend = { line, added: 0 };
+            if (appendPanelEl) {
+                appendPanelEl.classList.remove('hidden');
+                appendPanelEl.classList.add('flex');
+            }
+            drawAppendPreview();
+
+            const last = line.stations[line.stations.length - 1];
+            setAppendHint(`${line.shortLabel} · 지도를 클릭하면 ${last.code} ${last.name} 뒤에 새 역이 붙습니다`, 'info');
+            showToast(`지도를 눌러 ${last.name} 뒤에 새 역을 추가하세요`);
+        }
+
+        function drawAppendPreview() {
+            if (appendPreviewOverlay) { appendPreviewOverlay.setMap(null); appendPreviewOverlay = null; }
+            if (appendPreviewCircle) { appendPreviewCircle.setMap(null); appendPreviewCircle = null; }
+            if (!pendingAppend) return;
+
+            const sts = pendingAppend.line.stations;
+            const last = sts[sts.length - 1];
+            if (!last) return;
+
+            appendPreviewCircle = new kakao.maps.Circle({
+                center: toLatLng(last.lat, last.lng),
+                radius: 120,
+                strokeWeight: 2,
+                strokeColor: '#22d3ee',
+                strokeOpacity: 0.95,
+                strokeStyle: 'dash',
+                fillColor: '#22d3ee',
+                fillOpacity: 0.06
+            });
+            appendPreviewCircle.setMap(map);
+
+            const el = document.createElement('div');
+            el.style.cssText = 'pointer-events:none;transform:translate(-100%,-50%);margin-left:-12px;';
+            el.innerHTML = `<div style="white-space:nowrap;font-size:9px;font-weight:900;color:#0e7490;background:rgba(255,255,255,0.95);padding:1px 5px;border-radius:4px;border:1px solid rgba(34,211,238,0.9);">여기 뒤에 추가</div>`;
+            appendPreviewOverlay = makeOverlay(last.lat, last.lng, el, { xAnchor: 0.5, yAnchor: 0.5, zIndex: 1600, clickable: false });
+            appendPreviewOverlay.setMap(map);
+        }
+
+        function cancelAppendMode(silent) {
+            if (!pendingAppend) return;
+            pendingAppend = null;
+            if (appendPreviewOverlay) { appendPreviewOverlay.setMap(null); appendPreviewOverlay = null; }
+            if (appendPreviewCircle) { appendPreviewCircle.setMap(null); appendPreviewCircle = null; }
+            if (appendPanelEl) {
+                appendPanelEl.classList.add('hidden');
+                appendPanelEl.classList.remove('flex');
+            }
+            if (!silent) showToast('역 추가를 취소했습니다');
+        }
+
+        function commitAppend(lat, lng) {
+            if (!pendingAppend) return;
+            const line = pendingAppend.line;
+            if (!LINE_BY_ID[line.id]) { cancelAppendMode(true); return; }
+
+            pushUserLineUndo(line, '역 추가');
+
+            const prevLast = line.stations[line.stations.length - 1];
+            if (prevLast && Math.abs(prevLast.lat - lat) < 1e-6 && Math.abs(prevLast.lng - lng) < 1e-6) {
+                undoStack.pop();
+                updateUndoChip();
+                setAppendHint('바로 앞 역과 같은 위치입니다 · 조금 떨어진 곳을 눌러주세요', 'warn');
+                return;
+            }
+
+            const idx = line.stations.length;
+            const code = 'N' + (idx + 1);
+            const name = '새 역 ' + (idx + 1);
+
+            line.stations.push({
+                id: 'u' + idx,
+                code,
+                name,
+                displayName: code + ' ' + name,
+                lat: clamp(lat, -90, 90),
+                lng: clamp(lng, -180, 180),
+                isTransfer: false,
+                isFuture: false,
+                transfers: [],
+                area: '사용자 노선 · 지도에서 직접 지정한 정거장'
+            });
+            line.origStations.push({ lat: clamp(lat, -90, 90), lng: clamp(lng, -180, 180) });
+            line.curves.push([{ t: 0.5, perp: 0 }]);
+
+            applyUserLineStructure(line, false);
+
+            pendingAppend.added += 1;
+            drawAppendPreview();
+            setAppendHint(`${code} ${name} 역을 추가했습니다 (총 ${line.stations.length}역) · 계속 클릭하거나 ✕로 끝내세요`, 'ok');
+            showToast(`${code} ${name} 역을 추가했습니다`);
+        }
+
+        /* ============================================================
+         * 16. 그리기 모드 (지도 클릭으로 역 찍기)
+         * ============================================================ */
+        const draftGroup = { items: [] };
+
+        const drawPanelEl = document.getElementById('draw-panel');
+        const draftListEl = document.getElementById('draft-list');
+        const drawNameEl = document.getElementById('draw-name');
+        const drawHintEl = document.getElementById('draw-hint');
+        const drawFinishBtn = document.getElementById('draw-finish');
+        const drawBtn = document.getElementById('btn-draw');
+        const drawBtnText = document.getElementById('text-draw');
+
+        function setDrawHint(msg, type) {
+            if (!drawHintEl) return;
+            drawHintEl.textContent = msg;
+            drawHintEl.className = 'text-[10px] leading-tight mt-0.5 '
+                + (type === 'warn' ? 'text-rose-300' : (type === 'ok' ? 'text-emerald-300' : 'text-slate-300'));
+        }
+
+        function clearDraftGroup() {
+            draftGroup.items.forEach(o => { try { o.setMap(null); } catch (e) { /* 무시 */ } });
+            draftGroup.items = [];
+        }
+
+        function findNearbyStation(lat, lng, maxPx) {
+            const clickPx = containerPointOf(lat, lng);
+            let best = null;
+            let bestDist = maxPx || 20;
+
+            LINES.forEach(line => {
+                line.markers.forEach((mk, idx) => {
+                    const st = line.stations[idx];
+                    const p = containerPointOf(st.lat, st.lng);
+                    const d = distancePx(p, clickPx);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = { line, idx, station: st };
+                    }
+                });
+            });
+
+            return best;
+        }
+
+        function addDraftPoint(lat, lng, snapped) {
+            const idx = draft.points.length;
+            const nextLat = snapped ? snapped.station.lat : lat;
+            const nextLng = snapped ? snapped.station.lng : lng;
+
+            const prev = draft.points[idx - 1];
+            if (prev && Math.abs(prev.lat - nextLat) < 1e-6 && Math.abs(prev.lng - nextLng) < 1e-6) {
+                setDrawHint('바로 앞 역과 같은 위치입니다 · 조금 떨어진 곳을 눌러주세요', 'warn');
+                return;
+            }
+
+            draft.points.push({
+                lat: nextLat,
+                lng: nextLng,
+                name: snapped ? snapped.station.name : ('새 역 ' + (idx + 1)),
+                transfer: !!snapped
+            });
+            renderDraft();
+        }
+
+        function addDraftPointFromStation(line, idx) {
+            if (!drawMode) return;
+            addDraftPoint(line.stations[idx].lat, line.stations[idx].lng, { line, idx, station: line.stations[idx] });
+        }
+
+        function renderDraft() {
+            clearDraftGroup();
+
+            if (draft.points.length > 1) {
+                const pl = new kakao.maps.Polyline({
+                    path: toPath(draft.points.map(p => [p.lat, p.lng])),
+                    strokeWeight: 4,
+                    strokeColor: '#22d3ee',
+                    strokeOpacity: 0.95,
+                    strokeStyle: 'dash',
+                    dashStyle: 'dash'
+                });
+                pl.setMap(map);
+                draftGroup.items.push(pl);
+            }
+
+            draft.points.forEach((p, i) => {
+                const nodeEl = document.createElement('div');
+                nodeEl.className = 'draft-node';
+                nodeEl.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:${p.transfer ? '#f59e0b' : '#0891b2'};color:#fff;font-size:11px;font-weight:900;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);">${i + 1}</div>`;
+                const nodeOverlay = makeOverlay(p.lat, p.lng, nodeEl, { xAnchor: 0.5, yAnchor: 0.5, zIndex: 1500, clickable: false });
+                nodeOverlay.setMap(map);
+                draftGroup.items.push(nodeOverlay);
+
+                const lblEl = document.createElement('div');
+                lblEl.style.cssText = 'pointer-events:none;white-space:nowrap;transform:translate(14px,-50%);';
+                lblEl.innerHTML = `<div style="font-size:9px;font-weight:800;color:${p.transfer ? '#b45309' : '#0e7490'};background:rgba(255,255,255,0.92);padding:1px 4px;border-radius:4px;border:1px solid rgba(148,163,184,0.5);">${p.name}${p.transfer ? ' ★' : ''}</div>`;
+                const lblOverlay = makeOverlay(p.lat, p.lng, lblEl, { xAnchor: 0.5, yAnchor: 0.5, zIndex: 1501, clickable: false });
+                lblOverlay.setMap(map);
+                draftGroup.items.push(lblOverlay);
+            });
+
+            updateDrawPanel();
+        }
+
+        function updateDrawPanel() {
+            if (!draftListEl) return;
+
+            draftListEl.innerHTML = draft.points.length === 0
+                ? `<span class="text-[10px] text-slate-400">아직 찍은 역이 없습니다 · 지도를 클릭하세요</span>`
+                : draft.points.map((p, i) => `
+                    <button data-draft-idx="${i}" title="클릭하면 이 역을 지웁니다"
+                            class="px-1.5 py-1 rounded-md text-[10px] font-bold border transition
+                                   ${p.transfer
+                                       ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 hover:bg-amber-500/35'
+                                       : 'bg-cyan-500/20 border-cyan-400/60 text-cyan-100 hover:bg-cyan-500/35'}">
+                        ${i + 1}. ${p.name}${p.transfer ? ' ★' : ''} <span class="opacity-60">✕</span>
+                    </button>`).join('');
+
+            draftListEl.querySelectorAll('[data-draft-idx]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const i = Number(btn.dataset.draftIdx);
+                    draft.points.splice(i, 1);
+                    renderDraft();
+                    setDrawHint(`${i + 1}번째 역을 지웠습니다. 남은 역 ${draft.points.length}개`, 'info');
+                });
+            });
+
+            if (drawFinishBtn) drawFinishBtn.disabled = draft.points.length < 2;
+
+            if (drawMode && draft.points.length === 0) {
+                setDrawHint('지도를 클릭할 때마다 역이 추가됩니다. 기존 역 근처를 누르면 그 역에 연결됩니다.', 'info');
+            } else if (drawMode) {
+                setDrawHint(`${draft.points.length}개 역 · 2개 이상이면 [노선 완성]을 누르세요.`, 'info');
+            }
+        }
+
+        function enterDrawMode() {
+            if (drawMode) return;
+            cancelAppendMode(true);
+            if (editing) exitEditMode();
+            closeStationCard();
+            setFollowMode('none');
+
+            drawMode = true;
+            if (drawPanelEl) {
+                drawPanelEl.classList.remove('hidden');
+                drawPanelEl.classList.add('flex');
+            }
+            if (drawBtn) drawBtn.classList.add('is-drawing');
+            if (drawBtnText) drawBtnText.textContent = '그리기 종료';
+
+            renderDraft();
+            setDrawHint('지도를 클릭할 때마다 역이 추가됩니다. 기존 역 근처를 누르면 그 역에 연결됩니다.', 'info');
+        }
+
+        function exitDrawMode(clearDraft) {
+            drawMode = false;
+            if (drawPanelEl) {
+                drawPanelEl.classList.add('hidden');
+                drawPanelEl.classList.remove('flex');
+            }
+            if (drawBtn) drawBtn.classList.remove('is-drawing');
+            if (drawBtnText) drawBtnText.textContent = '역 찍기';
+
+            if (clearDraft) {
+                draft.points = [];
+                renderDraft();
+            }
+        }
+
+        function nextUserColor() {
+            const used = LINES.filter(l => l.isUser).length;
+            return USER_LINE_PALETTE[used % USER_LINE_PALETTE.length];
+        }
+
+        function finishDraw() {
+            if (draft.points.length < 2) {
+                setDrawHint('노선을 만들려면 역이 2개 이상 필요합니다', 'warn');
+                return;
+            }
+
+            const userCount = LINES.filter(l => l.isUser).length + 1;
+            const typed = (drawNameEl.value || '').trim();
+            const name = typed || `사용자 노선 ${userCount}`;
+            const palette = nextUserColor();
+            const id = 'user_' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+
+            const cfg = userCfgFromEntry({
+                id,
+                label: name,
+                shortLabel: name.length > 8 ? name.slice(0, 8) + '…' : name,
+                color: palette.color,
+                colorDark: palette.colorDark,
+                stations: draft.points.map((p, i) => ({
+                    code: 'N' + (i + 1),
+                    name: p.name,
+                    lat: p.lat,
+                    lng: p.lng,
+                    transfer: p.transfer
+                }))
+            });
+
+            const line = registerLine(cfg);
+            persistLine(line);
+            saveUserLineMeta(line);
+
+            exitDrawMode(true);
+            drawNameEl.value = '';
+            selectLine(line.id);
+            focusLine(line);
+            showToast(`"${name}" 노선을 만들었습니다 · 역을 길게 눌러 위치를 보정할 수 있습니다`);
+        }
+
+        /* ============================================================
+         * 17. 운행 시뮬레이션
+         * ============================================================ */
+        let lastFrameTime = 0;
+
+        function calculateBearing(lat1, lon1, lat2, lon2) {
+            const toRad = deg => deg * Math.PI / 180;
+            const toDeg = rad => rad * 180 / Math.PI;
+            const dLon = toRad(lon2 - lon1);
+            const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+            const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+                      Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
+            return (toDeg(Math.atan2(y, x)) + 360) % 360;
+        }
+
+        function getInterpolatedState(line, floatIdx, dir) {
+            const coords = line.coords;
+            const maxIdx = coords.length - 1;
+            const clamped = clamp(floatIdx, 0, maxIdx);
+            const idx0 = Math.floor(clamped);
+            const idx1 = Math.min(maxIdx, idx0 + 1);
+            const frac = clamped - idx0;
+
+            const p0 = coords[idx0];
+            const p1 = coords[idx1];
+
+            const lat = p0[0] + (p1[0] - p0[0]) * frac;
+            const lng = p0[1] + (p1[1] - p0[1]) * frac;
+
+            const lookAheadIdx = dir === 1 ? Math.min(maxIdx, idx0 + 2) : Math.max(0, idx0 - 2);
+            const lookBehindIdx = dir === 1 ? Math.max(0, idx0 - 1) : Math.min(maxIdx, idx0 + 1);
+            const fromPt = coords[lookBehindIdx];
+            const toPt = coords[lookAheadIdx];
+
+            return { lat, lng, bearing: calculateBearing(fromPt[0], fromPt[1], toPt[0], toPt[1]), idx0 };
+        }
+
+        function setStationPulse(line, stIdx, active) {
+            line.stations.forEach((_, idx) => {
+                const el = document.getElementById(`pulse-${line.id}-${idx}`);
+                if (!el) return;
+                if (active && idx === stIdx) el.classList.remove('hidden');
+                else el.classList.add('hidden');
+            });
+        }
+
+        function updateDashboard(line, fromIdx, toIdx, segProgress, speedKmh, dwelling) {
+            const fromSt = line.stations[fromIdx];
+            const toSt = line.stations[toIdx];
+
+            const curEl = document.getElementById(`dash-cur-${line.id}`);
+            const nextEl = document.getElementById(`dash-next-${line.id}`);
+            const barEl = document.getElementById(`dash-bar-${line.id}`);
+            const spdEl = document.getElementById(`dash-speed-${line.id}`);
+
+            if (curEl) curEl.textContent = fromSt ? fromSt.displayName : '-';
+            if (nextEl) nextEl.textContent = toSt ? toSt.displayName : '-';
+            if (barEl) barEl.style.width = `${Math.round(segProgress * 100)}%`;
+            if (spdEl) spdEl.textContent = dwelling ? '정차' : `${Math.round(speedKmh)}`;
+
+            const activeIdx = dwelling ? fromIdx : toIdx;
+            line.stations.forEach((_, idx) => {
+                const dot = document.getElementById(`tl-dot-${line.id}-${idx}`);
+                const label = document.getElementById(`tl-label-${line.id}-${idx}`);
+                if (!dot || !label) return;
+                if (idx === activeIdx) {
+                    dot.classList.add('scale-150');
+                    dot.style.boxShadow = `0 0 0 3px ${line.color}44`;
+                    label.classList.add('text-slate-900', 'font-black');
+                } else {
+                    dot.classList.remove('scale-150');
+                    dot.style.boxShadow = '';
+                    label.classList.remove('text-slate-900', 'font-black');
+                }
+            });
+
+            if (line.id === activeLineId && activeStatusEl) {
+                const tgt = dwelling ? fromSt : toSt;
+                activeStatusEl.textContent = dwelling
+                    ? `${line.shortLabel} · ${fromSt ? fromSt.name : ''} 정차중`
+                    : `${line.shortLabel} · ${tgt ? tgt.name : ''} 방면 ${Math.round(speedKmh)}km/h`;
+            }
+        }
+
+        function updateDirectionBadge(line) {
+            const btn = dashboardsEl.querySelector(`[data-dir-line="${line.id}"]`);
+            if (!btn) return;
+            const dir = line.state.direction;
+            btn.textContent = dir === 1 ? '하행' : '상행';
+            btn.title = line.dirLabels[dir] || line.dirLabels[1];
+            btn.className = dir === 1
+                ? 'dir-badge shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
+                : 'dir-badge shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-sky-500/20 text-sky-300 hover:bg-sky-500/30';
+        }
+
+        function toggleDirection(line, autoTurnaround) {
+            const st = line.state;
+            st.direction *= -1;
+            updateDirectionBadge(line);
+
+            if (!autoTurnaround && !st.isDwelling) {
+                const len = line.stations.length;
+                if (st.direction === 1) {
+                    for (let i = len - 1; i >= 0; i--) {
+                        if (line.trackStationIdx[i] <= st.floatIdx) {
+                            st.stationIdx = Math.min(len - 2, i);
+                            break;
+                        }
+                    }
+                } else {
+                    for (let i = 0; i < len; i++) {
+                        if (line.trackStationIdx[i] >= st.floatIdx) {
+                            st.stationIdx = Math.max(1, i);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        function stepLine(line, dt) {
+            const st = line.state;
+            const len = line.stations.length;
+
+            if (st.isDwelling) {
+                st.dwellTimer += dt;
+                setStationPulse(line, st.stationIdx, true);
+
+                const nextIdx = clamp(st.stationIdx + st.direction, 0, len - 1);
+                updateDashboard(line, st.stationIdx, nextIdx, 0, 0, true);
+
+                if (st.dwellTimer >= DWELL_DURATION) {
+                    st.isDwelling = false;
+                    st.dwellTimer = 0;
+                    setStationPulse(line, st.stationIdx, false);
+
+                    if ((st.direction === 1 && st.stationIdx === len - 1) ||
+                        (st.direction === -1 && st.stationIdx === 0)) {
+                        toggleDirection(line, true);
+                    }
+                }
+            } else {
+                const fromIdx = st.stationIdx;
+                const toIdx = clamp(fromIdx + st.direction, 0, len - 1);
+                const startTrackIdx = line.trackStationIdx[fromIdx];
+                const endTrackIdx = line.trackStationIdx[toIdx];
+                const segLength = Math.abs(endTrackIdx - startTrackIdx) || 1;
+
+                const traveledInSeg = Math.abs(st.floatIdx - startTrackIdx);
+                const segProgress = clamp(traveledInSeg / segLength, 0, 1);
+
+                const accelFactor = 0.28 + 0.72 * Math.sin(segProgress * Math.PI);
+                st.floatIdx += BASE_UNITS_PER_SEC * accelFactor * dt * st.direction;
+
+                const reachedTarget = st.direction === 1
+                    ? st.floatIdx >= endTrackIdx
+                    : st.floatIdx <= endTrackIdx;
+
+                if (reachedTarget) {
+                    st.floatIdx = endTrackIdx;
+                    st.stationIdx = toIdx;
+                    st.isDwelling = true;
+                    st.dwellTimer = 0;
+                }
+
+                const simulatedKmh = reachedTarget ? 0 : Math.round(95 * accelFactor);
+                updateDashboard(line, fromIdx, toIdx, segProgress, simulatedKmh, false);
+            }
+
+            const state = getInterpolatedState(line, st.floatIdx, st.direction);
+            line.train.setLatLng(state.lat, state.lng);
+
+            const rotator = document.getElementById(`train-rotator-${line.id}`);
+            if (rotator) rotator.style.transform = `rotate(${state.bearing}deg)`;
+
+            const startIdx = line.trackStationIdx[0];
+            if (st.direction === 1) {
+                const slice = line.coords.slice(startIdx, state.idx0 + 1);
+                slice.push([state.lat, state.lng]);
+                setTrail(line, slice);
+            } else {
+                const slice = line.coords.slice(state.idx0);
+                slice.unshift([state.lat, state.lng]);
+                setTrail(line, slice);
+            }
+
+            return { lat: state.lat, lng: state.lng };
+        }
+
+        function animate(now) {
+            const rawDt = Math.min((now - lastFrameTime) / 1000, 0.1);
+            lastFrameTime = now;
+
+            if (isPlaying) {
+                const dt = rawDt * speedMultiplier;
+                const positions = {};
+                LINES.forEach(line => {
+                    positions[line.id] = stepLine(line, dt);
+                });
+
+                if (followTarget && positions[followTarget]) {
+                    const p = positions[followTarget];
+                    const cur = map.getCenter();
+                    if (Math.abs(cur.getLat() - p.lat) > 0.0008 || Math.abs(cur.getLng() - p.lng) > 0.0008) {
+                        map.panTo(toLatLng(p.lat, p.lng));
+                    }
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        /* ============================================================
+         * 18. 컨트롤
+         * ============================================================ */
+        function rebuildFollowOptions() {
+            if (!followSelect) return;
+            followSelect.innerHTML = '<option value="none">추적 끔</option>' +
+                LINES.map(l => `<option value="${l.id}">${l.shortLabel} 추적</option>`).join('');
+            followSelect.value = (followTarget && LINE_BY_ID[followTarget]) ? followTarget : 'none';
+        }
+
+        function setFollowMode(target) {
+            followTarget = (target === 'none' || !LINE_BY_ID[target]) ? null : target;
+            if (followSelect) followSelect.value = followTarget || 'none';
+            if (followTarget) selectLine(followTarget);
+        }
+
+        function setMapStyle(styleKey) {
+            if (!map) return;
+            const ids = {
+                standard: kakao.maps.MapTypeId.ROADMAP,
+                skyview: kakao.maps.MapTypeId.SKYVIEW,
+                hybrid: kakao.maps.MapTypeId.HYBRID
+            };
+            map.setMapTypeId(ids[styleKey] || ids.standard);
+        }
+
+        /* ============================================================
+         * 19. 키 게이트 / 부트스트랩
+         * ============================================================ */
+        const keyGateEl = document.getElementById('key-gate');
+        const gateKeyEl = document.getElementById('gate-key');
+        const gateStatusEl = document.getElementById('gate-status');
+        const gateDiagEl = document.getElementById('gate-diag');
+        const gateDiagBodyEl = document.getElementById('gate-diag-body');
+        const gateDiagHelpEl = document.getElementById('gate-diag-help');
+        const gateDiagCopyEl = document.getElementById('gate-diag-copy');
+
+        // SDK 로드 시도 기록 — 실패 시 화면에 그대로 노출해 원인을 추적한다
+        const kakaoLoadState = { attempts: [], failed: false };
+
+        function escapeHtml(str) {
+            return String(str == null ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // 카카오에 등록되어야 하는 도메인 (경로 제외)
+        function requiredDomain() {
+            if (location.protocol === 'file:') return 'file:// (등록 불가 — 웹 서버 필요)';
+            return location.origin;
+        }
+
+        function renderGateDiag() {
+            if (!gateDiagBodyEl) return;
+            const protocol = location.protocol;
+            const stored = (KAKAO_APP_KEY || localStorage.getItem(KAKAO_KEY_STORE) || '').trim();
+            const keyView = stored
+                ? stored.slice(0, 4) + '…' + stored.slice(-4) + ' · ' + stored.length + '자'
+                : '입력 없음';
+            const href = location.href.length > 72 ? location.href.slice(0, 72) + '…' : location.href;
+
+            const rows = [
+                ['등록할 도메인', requiredDomain()],
+                ['입력된 키', keyView],
+                ['지금 주소', href]
+            ];
+            if (kakaoLoadState.attempts && kakaoLoadState.attempts.length) {
+                rows.push(['SDK 시도', kakaoLoadState.attempts.join(' / ')]);
+            }
+
+            gateDiagBodyEl.innerHTML = rows.map(row =>
+                '<div class="flex gap-1">' +
+                    '<dt class="shrink-0 font-bold text-slate-500">' + escapeHtml(row[0]) + '</dt>' +
+                    '<dd class="min-w-0 break-all font-semibold text-slate-800">' + escapeHtml(row[1]) + '</dd>' +
+                '</div>'
+            ).join('');
+
+            if (gateDiagHelpEl) {
+                if (protocol === 'file:') {
+                    gateDiagHelpEl.textContent = 'file:// 로 열면 카카오 SDK를 쓸 수 없습니다. 웹 서버로 열어주세요.';
+                } else if (kakaoLoadState.failed) {
+                    gateDiagHelpEl.textContent = '카카오가 이 도메인을 거부했습니다(도메인 미등록 시 sdk.js가 400을 반환하며 script.onerror가 발생합니다). 위 "등록할 도메인" 주소를 JavaScript SDK 도메인에 그대로 추가하고 저장한 뒤 새로고침하세요. 도메인에는 경로(/...)를 넣지 않습니다.';
+                } else {
+                    gateDiagHelpEl.textContent = '';
+                }
+            }
+
+            if (gateDiagEl) gateDiagEl.classList.remove('hidden');
+        }
+
+        function setGateStatus(msg, type) {
+            if (!gateStatusEl) return;
+            gateStatusEl.textContent = msg || '';
+            gateStatusEl.className = 'mt-2 text-[10px] font-semibold min-h-[16px] leading-tight '
+                + (type === 'error' ? 'text-rose-600' : (type === 'ok' ? 'text-emerald-600' : 'text-amber-700'));
+        }
+
+        function showKeyGate(msg, type) {
+            if (!keyGateEl) return;
+            keyGateEl.classList.remove('hidden');
+            keyGateEl.classList.add('flex');
+            const stored = (KAKAO_APP_KEY || localStorage.getItem(KAKAO_KEY_STORE) || '').trim();
+            if (gateKeyEl && stored && !gateKeyEl.value) gateKeyEl.value = stored;
+            setGateStatus(msg || '', type || 'info');
+            renderGateDiag();
+            setTimeout(() => { if (gateKeyEl) gateKeyEl.focus(); }, 60);
+        }
+
+        function hideKeyGate() {
+            if (!keyGateEl) return;
+            keyGateEl.classList.add('hidden');
+            keyGateEl.classList.remove('flex');
+        }
+
+        /* SDK 로드: 한 가지 방식이 막혀도 통과할 수 있도록 순차 재시도한다.
+         * (도메인 미등록이면 어떤 조합도 400으로 실패하며, 그 사실을 진단에 남긴다) */
+        const KAKAO_SDK_VARIANTS = [
+            { label: 'autoload=false+libraries', query: '&autoload=false&libraries=services,clusterer' },
+            { label: 'autoload기본+libraries', query: '&libraries=services,clusterer' },
+            { label: 'appkey만', query: '' }
+        ];
+
+        function kakaoSdkUrl(key, query) {
+            return 'https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + encodeURIComponent(key) + (query || '');
+        }
+
+        function loadScriptOnce(url, timeoutMs) {
+            return new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = url;
+                script.async = true;
+
+                let settled = false;
+                const timer = setTimeout(() => {
+                    if (settled) return;
+                    settled = true;
+                    reject(new Error('응답 없음'));
+                }, timeoutMs || 12000);
+
+                script.onload = () => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    if (window.kakao && window.kakao.maps) resolve();
+                    else reject(new Error('kakao 객체 없음'));
+                };
+
+                script.onerror = () => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    // 카카오는 도메인 미등록 시 sdk.js를 400으로 응답 → script.onerror
+                    reject(new Error('HTTP 거부(도메인 미등록 의심)'));
+                };
+
+                document.head.appendChild(script);
+            });
+        }
+
+        function waitKakaoMapsReady() {
+            if (!(window.kakao && window.kakao.maps)) return Promise.reject(new Error('kakao 객체 없음'));
+            if (typeof window.kakao.maps.load !== 'function') return Promise.resolve();
+
+            return new Promise((resolve, reject) => {
+                let settled = false;
+                const timer = setTimeout(() => {
+                    if (settled) return;
+                    settled = true;
+                    reject(new Error('maps.load 시간초과'));
+                }, 12000);
+
+                try {
+                    window.kakao.maps.load(() => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        resolve();
+                    });
+                } catch (err) {
+                    settled = true;
+                    clearTimeout(timer);
+                    reject(err);
+                }
+            });
+        }
+
+        function loadKakaoSdk(key) {
+            if (window.kakao && window.kakao.maps && window.kakao.maps.Map) {
+                return Promise.resolve();
+            }
+
+            kakaoLoadState.attempts = [];
+
+            const tryVariant = (i) => {
+                if (i >= KAKAO_SDK_VARIANTS.length) {
+                    return Promise.reject(new Error('모든 SDK 요청 실패'));
+                }
+                const variant = KAKAO_SDK_VARIANTS[i];
+                const url = kakaoSdkUrl(key, variant.query);
+
+                return loadScriptOnce(url, 12000)
+                    .then(() => waitKakaoMapsReady())
+                    .then(() => {
+                        kakaoLoadState.attempts.push(variant.label + ' → 성공');
+                    })
+                    .catch(err => {
+                        const why = (err && err.message) ? err.message : String(err);
+                        kakaoLoadState.attempts.push(variant.label + ' → 실패: ' + why);
+                        return tryVariant(i + 1);
+                    });
+            };
+
+            return tryVariant(0);
+        }
+
+        function initApp() {
+            if (appStarted) return;
+            appStarted = true;
+
+            mapEl = document.getElementById('map');
+            mapEl.style.visibility = 'visible';
+
+            map = new kakao.maps.Map(mapEl, {
+                center: toLatLng(37.5455, 126.8560),
+                level: 7
+            });
+            map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
+            map.setZoomable(true);
+
+            // 지도 클릭
+            kakao.maps.event.addListener(map, 'click', mouseEvent => {
+                const ll = mouseEvent.latLng;
+                const lat = ll.getLat();
+                const lng = ll.getLng();
+
+                if (pendingAppend) { commitAppend(lat, lng); return; }
+                if (!drawMode) { closeStationCard(); return; }
+
+                const snapped = findNearbyStation(lat, lng, 20);
+                addDraftPoint(lat, lng, snapped);
+            });
+
+            // 더블클릭 = 편집 중인 역 이동
+            kakao.maps.event.addListener(map, 'dblclick', mouseEvent => {
+                if (!editing) return;
+                const ll = mouseEvent.latLng;
+                applyStationCoords(editing.line, editing.idx, ll.getLat(), ll.getLng(), true, false);
+                showEditorHint(`${editing.line.stations[editing.idx].code} 위치를 더블클릭한 지점으로 저장했습니다`, 'ok');
+            });
+
+            // 지도를 끌면 추적 해제
+            kakao.maps.event.addListener(map, 'dragstart', () => {
+                if (followTarget) setFollowMode('none');
+                closeStationCard();
+            });
+
+            buildVectorBaseMap();
+
+            registerLine(BASE_LINE_CONFIGS[0]);
+
+            readUserLines().forEach(entry => {
+                try {
+                    if (!entry || !Array.isArray(entry.stations) || entry.stations.length < 2) return;
+                    registerLine(userCfgFromEntry(entry));
+                } catch (err) {
+                    console.warn('[draw] 사용자 노선을 복원하지 못했습니다.', err);
+                }
+            });
+
+            selectLine('daegang');
+            rebuildFollowOptions();
+            setFollowMode('none');
+
+            map.setMapTypeId(kakao.maps.MapTypeId.ROADMAP);
+            const dg = LINE_BY_ID['daegang'];
+            if (dg) fitToCoords(dg.coords, 8);
+
+            lastFrameTime = performance.now();
+            requestAnimationFrame(animate);
+        }
+
+        function startWithKey(key) {
+            kakaoLoadState.failed = false;
+            setGateStatus('카카오 지도를 불러오는 중…', 'info');
+            renderGateDiag();
+
+            loadKakaoSdk(key).then(() => {
+                if (!(window.kakao && window.kakao.maps && window.kakao.maps.Map)) {
+                    throw new Error('지도 객체를 만들 수 없습니다');
+                }
+                hideKeyGate();
+                try {
+                    initApp();
+                } catch (err) {
+                    console.error(err);
+                    kakaoLoadState.failed = true;
+                    showKeyGate('지도 초기화 오류: ' + (err && err.message ? err.message : err), 'error');
+                }
+            }).catch(err => {
+                console.error('[kakao] SDK 로드 실패', err, kakaoLoadState.attempts);
+                kakaoLoadState.failed = true;
+                showKeyGate('카카오 SDK를 불러오지 못했습니다. 아래 진단의 "등록할 도메인"을 확인하세요.', 'error');
+            });
+        }
+
+        if (gateDiagCopyEl) {
+            gateDiagCopyEl.addEventListener('click', () => {
+                const text = requiredDomain();
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;';
+                document.body.appendChild(ta);
+                ta.select();
+                let ok = false;
+                try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+                document.body.removeChild(ta);
+
+                if (!ok && navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(
+                        () => setGateStatus('도메인을 복사했습니다: ' + text, 'ok'),
+                        () => setGateStatus('복사가 차단되었습니다. 주소를 직접 선택해 복사하세요.', 'warn')
+                    );
+                    return;
+                }
+                setGateStatus(ok ? '도메인을 복사했습니다: ' + text : '복사가 차단되었습니다. 주소를 직접 선택해 복사하세요.', ok ? 'ok' : 'warn');
+            });
+        }
+
+        /* ============================================================
+         * 20. 이벤트 바인딩
+         * ============================================================ */
+        document.getElementById('station-card-close').addEventListener('click', closeStationCard);
+
+        document.getElementById('editor-save').addEventListener('click', () => applyEditorInputs(true));
+        document.getElementById('editor-apply').addEventListener('click', () => applyEditorInputs(false));
+        document.getElementById('editor-cancel').addEventListener('click', exitEditMode);
+        document.getElementById('editor-close').addEventListener('click', exitEditMode);
+
+        document.getElementById('editor-delete').addEventListener('click', () => {
+            if (!editing) return;
+            const line = editing.line;
+            const idx = editing.idx;
+            if (!line || !line.isUser) { showToast('기본 노선의 역은 삭제할 수 없습니다'); return; }
+            if (line.stations.length <= 2) { showToast('역이 2개뿐이라 삭제할 수 없습니다 · 먼저 [역 추가]로 역을 늘리세요'); return; }
+            exitEditMode();
+            deleteUserStation(line, idx);
+        });
+
+        document.getElementById('editor-reset').addEventListener('click', () => {
+            const ok = window.confirm('모든 노선의 저장된 역 위치를 처음 좌표로 되돌립니다. 계속할까요?');
+            if (!ok) return;
+
+            LINES.forEach(line => {
+                line.origStations.forEach((c, i) => setStationModelCoords(line, i, c.lat, c.lng));
+                line.curves = line.origCurves.map(list => list.map(cp => ({ ...cp })));
+                line.waypoints = buildWaypoints(line);
+                rebuildTrackGeometry(line, 0, true);
+                persistLine(line);
+                if (line.isUser) saveUserLineMeta(line);
+            });
+
+            buildVectorBaseMap();
+            if (editing) syncEditorFields(editing.line, editing.idx);
+            showEditorHint('모든 노선의 역 위치를 처음 좌표로 되돌렸습니다', 'ok');
+        });
+
+        [editorLatEl, editorLngEl].forEach(input => {
+            if (!input) return;
+            input.addEventListener('keydown', ev => {
+                if (ev.key === 'Enter') { ev.preventDefault(); applyEditorInputs(true); }
+                else if (ev.key === 'Escape') { ev.preventDefault(); exitEditMode(); }
+            });
+        });
+
+        if (undoChipEl) {
+            undoChipEl.addEventListener('click', ev => { ev.preventDefault(); applyUserLineUndo(); });
+        }
+
+        document.getElementById('append-cancel').addEventListener('click', () => cancelAppendMode(false));
+
+        drawBtn.addEventListener('click', () => {
+            if (drawMode) exitDrawMode(false);
+            else enterDrawMode();
+        });
+
+        document.getElementById('draw-close').addEventListener('click', () => exitDrawMode(false));
+
+        document.getElementById('draw-undo').addEventListener('click', () => {
+            if (!draft.points.length) { setDrawHint('되돌릴 역이 없습니다', 'warn'); return; }
+            draft.points.pop();
+            renderDraft();
+        });
+
+        document.getElementById('draw-clear').addEventListener('click', () => {
+            if (!draft.points.length) return;
+            draft.points = [];
+            renderDraft();
+            setDrawHint('찍은 역을 모두 지웠습니다', 'info');
+        });
+
+        document.getElementById('draw-finish').addEventListener('click', finishDraw);
+
+        followSelect.addEventListener('change', () => setFollowMode(followSelect.value));
+
+        document.getElementById('btn-play-pause').addEventListener('click', () => {
+            isPlaying = !isPlaying;
+            document.getElementById('icon-pause').classList.toggle('hidden', !isPlaying);
+            document.getElementById('icon-play').classList.toggle('hidden', isPlaying);
+            document.getElementById('text-play-pause').textContent = isPlaying ? '일시정지' : '운행재개';
+        });
+
+        document.querySelectorAll('.speed-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                speedMultiplier = Number(btn.dataset.speed);
+                document.querySelectorAll('.speed-btn').forEach(b => {
+                    b.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+                });
+                btn.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
+            });
+        });
+
+        document.getElementById('btn-reverse').addEventListener('click', () => {
+            LINES.forEach(line => toggleDirection(line, false));
+        });
+
+        document.getElementById('btn-fit-bounds').addEventListener('click', () => {
+            if (!map) return;
+            setFollowMode('none');
+            const all = [];
+            LINES.forEach(l => { l.coords.forEach(c => all.push(c)); });
+            if (all.length) fitToCoords(all, 11);
+        });
+
+        document.querySelectorAll('.mapstyle-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                setMapStyle(btn.dataset.mapstyle);
+                document.querySelectorAll('.mapstyle-btn').forEach(b => {
+                    b.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+                });
+                btn.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
+            });
+        });
+
+        document.getElementById('btn-key').addEventListener('click', () => {
+            showKeyGate('JavaScript 키를 변경하면 지도를 다시 불러옵니다.', 'info');
+        });
+
+        document.getElementById('gate-start').addEventListener('click', () => {
+            const key = (gateKeyEl.value || '').trim();
+            if (!key) { setGateStatus('JavaScript 키를 입력하세요.', 'error'); return; }
+            if (key.length < 20) { setGateStatus('키가 너무 짧습니다. JavaScript 키 전체를 붙여넣었는지 확인하세요.', 'error'); return; }
+
+            const prev = (localStorage.getItem(KAKAO_KEY_STORE) || '').trim();
+            try { localStorage.setItem(KAKAO_KEY_STORE, key); } catch (err) { /* 저장 실패 무시 */ }
+
+            if (prev && prev !== key) {
+                // 키가 바뀌면 새 키로 다시 로드
+                window.location.reload();
+                return;
+            }
+            if (appStarted) { hideKeyGate(); return; }
+            startWithKey(key);
+        });
+
+        document.getElementById('gate-clear').addEventListener('click', () => {
+            try { localStorage.removeItem(KAKAO_KEY_STORE); } catch (err) { /* 무시 */ }
+            if (gateKeyEl) gateKeyEl.value = '';
+            setGateStatus('저장된 키를 지웠습니다. 새 키를 입력하고 [지도 시작]을 누르세요.', 'info');
+        });
+
+        document.addEventListener('keydown', ev => {
+            if (ev.key !== 'Escape') return;
+            if (!keyGateEl.classList.contains('hidden')) return;
+            if (pendingAppend) { ev.preventDefault(); cancelAppendMode(false); return; }
+            if (editing) { ev.preventDefault(); exitEditMode(); return; }
+            if (drawMode) { ev.preventDefault(); exitDrawMode(false); return; }
+            if (stationCardState) { ev.preventDefault(); closeStationCard(); }
+        });
+
+        /* ---------- 시작 ---------- */
+        window.addEventListener('load', () => {
+            const key = (KAKAO_APP_KEY || localStorage.getItem(KAKAO_KEY_STORE) || '').trim();
+            if (!key) {
+                showKeyGate('카카오 JavaScript 키를 입력하면 지도가 시작됩니다.', 'info');
+                return;
+            }
+            startWithKey(key);
+        });
+    </script>
+</body>
+</html>

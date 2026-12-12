@@ -102,6 +102,9 @@
         <li class="${fn:startsWith(currentPath, '/apt') ? 'is-active' : ''}">
           <a href="<c:out value='${ctx}'/>/apt">시세</a>
         </li>
+        <li class="${fn:startsWith(currentPath, '/network') ? 'is-active' : ''}">
+          <a href="<c:out value='${ctx}'/>/network">전철노선보기</a>
+        </li>
       </ul>
     </div>
   </nav>

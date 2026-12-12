@@ -22,6 +22,11 @@ db.properties
 *.local.properties
 .dev.vars
 
+# 전철노선보기 카카오 키 (실제 키가 든 파일은 절대 커밋 금지)
+src/main/resources/network.properties
+network.properties
+!src/main/resources/network.properties.example
+
 # ===== Uploaded files (운영 데이터는 Git 에 포함하지 않음) =====
 src/main/webapp/upload/*
 !src/main/webapp/upload/.gitkeep

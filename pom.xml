@@ -143,12 +143,16 @@
                     <warSourceDirectory>src/main/webapp</warSourceDirectory>
                     <failOnMissingWebXml>false</failOnMissingWebXml>
                     <!--
-                      ★ db.properties 는 WAR 에 넣지 않습니다.
+                      ★ db.properties / network.properties 는 WAR 에 넣지 않습니다.
                         개발 PC 의 접속정보(비밀번호 포함)가 그대로 배포되면
                         운영 서버에서 엉뚱한 DB 로 접속을 시도하다 500 이 납니다.
                         운영 설정은 Cafe24 의 conf/db.properties 또는 환경변수로 주입합니다.
+
+                        network.properties 에는 카카오 JavaScript 키가 들어갑니다.
+                        WAR 은 GitHub 등에 올라갈 수 있으므로 키가 든 파일은 절대 포함하지 않고,
+                        서버의 $CATALINA_BASE/conf/network.properties 로 따로 올려서 읽게 합니다.
                     -->
-                    <packagingExcludes>WEB-INF/classes/db.properties</packagingExcludes>
+                    <packagingExcludes>WEB-INF/classes/db.properties,WEB-INF/classes/network.properties</packagingExcludes>
                 </configuration>
             </plugin>
         </plugins>
