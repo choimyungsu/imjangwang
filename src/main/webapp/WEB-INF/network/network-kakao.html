@@ -2776,16 +2776,47 @@
             keyGateEl.classList.remove('flex');
         }
 
-        /* SDK 로드: 한 가지 방식이 막혀도 통과할 수 있도록 순차 재시도한다.
-         * (도메인 미등록이면 어떤 조합도 400으로 실패하며, 그 사실을 진단에 남긴다) */
+        /* SDK 로드
+         * ------------------------------------------------------------------
+         * 카카오 sdk.js 는 autoload=false 로 받은 뒤 kakao.maps.load(cb) 를
+         * 호출해야 kakao.maps.Map 이 만들어진다. 이때 지도 코어/타일은
+         * *.kakao.com, *.kakaocdn.net, *.daumcdn.net 등에서 추가로 내려오므로
+         * 서버 CSP 가 그 호스트들을 막으면 load 콜백이 끝내 오지 않는다.
+         *
+         * 또 한 번 실패한 뒤 다른 옵션으로 <script> 를 또 넣으면 이미 존재하는
+         * window.kakao 를 재사용해 "성공"으로 잘못 판정되기 쉽다.
+         * 그래서 (1) 이전 스크립트를 지우고, (2) 성공 판정을
+         * "kakao.maps.Map 이 실제로 존재" 로 바꾼다.
+         *
+         * 이 화면은 services / clusterer / drawing 라이브러리를 쓰지 않으므로
+         * libraries 파라미터 없이 가장 단순한 형태로 요청한다.
+         * ------------------------------------------------------------------ */
         const KAKAO_SDK_VARIANTS = [
-            { label: 'autoload=false+libraries', query: '&autoload=false&libraries=services,clusterer' },
-            { label: 'autoload기본+libraries', query: '&libraries=services,clusterer' },
-            { label: 'appkey만', query: '' }
+            // sdk.js 를 페이지 로드 이후에 동적으로 주입하므로 autoload 기본값은
+            // DOMContentLoaded 가 이미 지나 자동 초기화되지 않을 수 있다.
+            // autoload=false + kakao.maps.load(cb) 가 동적 주입의 정석이다.
+            { label: 'autoload=false', query: '&autoload=false' },
+            // 위 방식이 막히는 환경을 위한 대체 경로
+            { label: '자동 로드(기본)', query: '' }
         ];
 
         function kakaoSdkUrl(key, query) {
             return 'https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + encodeURIComponent(key) + (query || '');
+        }
+
+        /** 이전 시도로 남은 sdk 스크립트를 제거 (네임스페이스 오염 방지). */
+        function removeKakaoScripts() {
+            const nodes = document.querySelectorAll('script[data-iw-kakao-sdk]');
+            for (let i = 0; i < nodes.length; i++) {
+                const n = nodes[i];
+                if (n.parentNode) n.parentNode.removeChild(n);
+            }
+            // 잘못 남은 전역 네임스페이스도 정리해야 새 스크립트가 새로 초기화된다.
+            try {
+                if (window.kakao && window.kakao.maps) {
+                    delete window.kakao;
+                }
+            } catch (err) { /* 삭제 불가하면 그대로 진행 */ }
         }
 
         function loadScriptOnce(url, timeoutMs) {
@@ -2793,63 +2824,85 @@
                 const script = document.createElement('script');
                 script.src = url;
                 script.async = true;
+                script.setAttribute('data-iw-kakao-sdk', '1');
 
                 let settled = false;
-                const timer = setTimeout(() => {
-                    if (settled) return;
-                    settled = true;
-                    reject(new Error('응답 없음'));
-                }, timeoutMs || 12000);
-
-                script.onload = () => {
+                const finish = (fn, arg) => {
                     if (settled) return;
                     settled = true;
                     clearTimeout(timer);
-                    if (window.kakao && window.kakao.maps) resolve();
-                    else reject(new Error('kakao 객체 없음'));
+                    fn(arg);
+                };
+                const timer = setTimeout(() => finish(reject, new Error('응답 없음')), timeoutMs || 15000);
+
+                script.onload = () => {
+                    if (window.kakao && window.kakao.maps) finish(resolve);
+                    else finish(reject, new Error('kakao 객체 없음'));
                 };
 
                 script.onerror = () => {
-                    if (settled) return;
-                    settled = true;
-                    clearTimeout(timer);
-                    // 카카오는 도메인 미등록 시 sdk.js를 400으로 응답 → script.onerror
-                    reject(new Error('HTTP 거부(도메인 미등록 의심)'));
+                    // 도메인 미등록이면 카카오가 sdk.js 를 400 으로 응답한다.
+                    finish(reject, new Error('HTTP 거부(도메인 미등록 의심)'));
                 };
 
                 document.head.appendChild(script);
             });
         }
 
-        function waitKakaoMapsReady() {
-            if (!(window.kakao && window.kakao.maps)) return Promise.reject(new Error('kakao 객체 없음'));
-            if (typeof window.kakao.maps.load !== 'function') return Promise.resolve();
-
+        /** kakao.maps.load(cb) 를 호출하고 cb 이 올 때까지 기다린다. */
+        function waitMapsLoadCallback() {
+            if (!(window.kakao && window.kakao.maps)) {
+                return Promise.reject(new Error('kakao 객체 없음'));
+            }
+            if (typeof window.kakao.maps.load !== 'function') {
+                return Promise.resolve();
+            }
             return new Promise((resolve, reject) => {
                 let settled = false;
-                const timer = setTimeout(() => {
+                const finish = (fn, arg) => {
                     if (settled) return;
                     settled = true;
-                    reject(new Error('maps.load 시간초과'));
-                }, 12000);
-
-                try {
-                    window.kakao.maps.load(() => {
-                        if (settled) return;
-                        settled = true;
-                        clearTimeout(timer);
-                        resolve();
-                    });
-                } catch (err) {
-                    settled = true;
                     clearTimeout(timer);
-                    reject(err);
+                    fn(arg);
+                };
+                const timer = setTimeout(
+                    () => finish(reject, new Error('maps.load 콜백 시간초과')),
+                    15000
+                );
+                try {
+                    window.kakao.maps.load(() => finish(resolve));
+                } catch (err) {
+                    finish(reject, err);
                 }
             });
         }
 
+        /** kakao.maps.Map 이 실제로 준비될 때까지 짧게 폴링한다. */
+        function waitForMapClass(timeoutMs) {
+            return new Promise((resolve, reject) => {
+                const deadline = Date.now() + (timeoutMs || 15000);
+                const tick = () => {
+                    if (window.kakao && window.kakao.maps && window.kakao.maps.Map) {
+                        resolve();
+                        return;
+                    }
+                    if (Date.now() > deadline) {
+                        reject(new Error('kakao.maps.Map 준비 안 됨'));
+                        return;
+                    }
+                    setTimeout(tick, 120);
+                };
+                tick();
+            });
+        }
+
+        /** 성공 판정: kakao.maps.Map 이 실제로 존재하는가. */
+        function isMapReady() {
+            return !!(window.kakao && window.kakao.maps && window.kakao.maps.Map);
+        }
+
         function loadKakaoSdk(key) {
-            if (window.kakao && window.kakao.maps && window.kakao.maps.Map) {
+            if (isMapReady()) {
                 return Promise.resolve();
             }
 
@@ -2862,9 +2915,18 @@
                 const variant = KAKAO_SDK_VARIANTS[i];
                 const url = kakaoSdkUrl(key, variant.query);
 
+                // 이전 시도의 잔여물을 지우고 완전히 새로 시작한다.
+                removeKakaoScripts();
+
                 return loadScriptOnce(url, 12000)
-                    .then(() => waitKakaoMapsReady())
+                    // autoload 기본 모드에서는 kakao.maps.load 가 아예 없을 수 있고,
+                    // 있어도 콜백이 늦을 수 있다. 실패해도 아래 폴링이 최종 판정을 한다.
+                    .then(() => waitMapsLoadCallback().catch(() => {}))
+                    .then(() => waitForMapClass(12000))
                     .then(() => {
+                        if (!isMapReady()) {
+                            throw new Error('kakao.maps.Map 없음');
+                        }
                         kakaoLoadState.attempts.push(variant.label + ' → 성공');
                     })
                     .catch(err => {

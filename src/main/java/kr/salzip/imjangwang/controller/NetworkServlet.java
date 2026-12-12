@@ -50,20 +50,28 @@ public class NetworkServlet extends HttpServlet {
 
     /**
      * 이 화면 전용 CSP.
-     * 카카오 지도 SDK(dapi.kakao.com)와 타일/이미지(*.daumcdn.net),
-     * Tailwind CDN, 구글 폰트를 허용합니다.
+     *
+     * <p>카카오 지도 SDK 는 sdk.js 하나만 받아오는 것이 아니라
+     * 지도 코어·타일·스타일을 <b>여러 CDN 에서 추가로</b> 내려받습니다
+     * (dapi.kakao.com, *.kakao.com, *.kakaocdn.net, *.daumcdn.net, *.daum.net).
+     * 이 호스트들을 script-src 에서 막으면 sdk.js 자체는 로드되어도
+     * {@code kakao.maps.Map} 이 생성되지 않아 "지도 객체를 만들 수 없습니다" 가 됩니다.
+     * 그래서 script/connect/frame 모두 카카오·다음 CDN 전체를 허용합니다.</p>
      */
     private static final String NETWORK_CSP =
             "default-src 'self'; "
             + "script-src 'self' 'unsafe-inline' 'unsafe-eval' "
-            +   "https://cdn.tailwindcss.com https://dapi.kakao.com "
-            +   "https://t1.daumcdn.net https://*.daumcdn.net; "
-            + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            + "font-src 'self' data: https://fonts.gstatic.com; "
+            +   "https://cdn.tailwindcss.com "
+            +   "https://dapi.kakao.com https://*.kakao.com https://*.kakaocdn.net "
+            +   "https://t1.daumcdn.net https://*.daumcdn.net https://*.daum.net; "
+            + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com "
+            +   "https://*.kakao.com https://*.daumcdn.net; "
+            + "font-src 'self' data: https://fonts.gstatic.com https://*.daumcdn.net; "
             + "img-src 'self' data: blob: https:; "
-            + "connect-src 'self' https://dapi.kakao.com https://*.daumcdn.net "
-            +   "https://*.kakao.com https://*.kakaocdn.net; "
-            + "frame-src 'self' https://*.kakao.com https://*.daum.net; "
+            + "connect-src 'self' https://dapi.kakao.com "
+            +   "https://*.kakao.com https://*.kakaocdn.net "
+            +   "https://*.daumcdn.net https://*.daum.net; "
+            + "frame-src 'self' https://*.kakao.com https://*.daum.net https://*.daumcdn.net; "
             + "worker-src 'self' blob:; "
             + "object-src 'none'; "
             + "base-uri 'self'; "
