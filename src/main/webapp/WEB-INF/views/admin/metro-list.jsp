@@ -7,6 +7,7 @@
 <div class="btn-row" style="margin-bottom:18px">
   <a class="btn btn-primary" href="<c:out value='${ctx}'/>/admin/metro/new">+ 전철노선 추가</a>
   <a class="btn" href="<c:out value='${ctx}'/>/network" target="_blank" rel="noopener">전철노선보기 화면 &#8599;</a>
+  <span style="font-size:12.5px;color:var(--muted)">지도에서 편집: 로그인 상태로 위 화면을 열면 역 편집 도구가 나타납니다.</span>
   <span style="font-size:12.5px;color:var(--muted)">
     총 <strong>${lineCount}</strong>개 노선. 공개 노선만 사용자 화면에 표시됩니다.
   </span>
@@ -121,6 +122,57 @@
 </section>
 
 <section class="panel" style="margin-top:22px">
+  <div class="panel-head">
+    <h2>카카오 지도 API 키</h2>
+    <span style="font-size:12px;color:var(--muted)">전철노선보기(<code>/network</code>) 화면의 지도에 사용됩니다.</span>
+  </div>
+  <div class="panel-body">
+    <div style="margin-bottom:14px;font-size:13px;line-height:1.85;color:var(--muted)">
+      <c:choose>
+        <c:when test="${not empty kakaoKey}">
+          <span class="key-state on">&#10003; 등록됨</span>
+          <div class="key-masked" style="margin-top:6px"><c:out value="${kakaoKey}"/></div>
+        </c:when>
+        <c:otherwise>
+          <span class="key-state off">&#10007; 미등록</span>
+          <div style="margin-top:6px">키가 없으면 지도 화면에서 지도 대신 키 입력창이 뜹니다.</div>
+        </c:otherwise>
+      </c:choose>
+      <c:if test="${not empty kakaoKeySource}">
+        <div style="margin-top:6px;font-size:11.5px">
+          읽은 위치: <code><c:out value="${kakaoKeySource}"/></code>
+          <c:if test="${fn:startsWith(kakaoKeySource, 'db:')}">&#183; 이 화면에서 저장한 값</c:if>
+        </div>
+      </c:if>
+    </div>
+
+    <form method="post" action="<c:out value='${ctx}'/>/admin/metro/kakao" autocomplete="off">
+      <input type="hidden" name="_csrf" value="<c:out value='${csrfToken}'/>">
+      <div class="form-row">
+        <label class="lbl" for="kakaoKey">카카오 JavaScript 키</label>
+        <input class="input" type="text" id="kakaoKey" name="kakaoKey" maxlength="80"
+               placeholder="카카오 Developers &#8594; 내 애플리케이션 &#8594; 앱 키 &#8594; JavaScript 키"
+               value="<c:out value='${kakaoKey}'/>">
+        <div class="help">
+          카카오 Developers 의 <b>JavaScript 키</b>를 붙여넣으세요. (REST API 키가 아닙니다)
+          <br>
+          저장하면 <b>서버 재시작 없이</b> 지도 화면에 바로 반영됩니다.
+          키는 DB(<code>iw_site_config</code>)에만 저장되고 소스·WAR 파일에는 남지 않습니다.
+          <br>
+          카카오 콘솔 &#8594; <b>플랫폼 &#8594; Web &#8594; 사이트 도메인</b>에
+          <code>https://salzip.kr</code> 이 등록되어 있어야 지도가 뜹니다.
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" type="submit">키 저장</button>
+        <button class="btn btn-danger" type="submit" name="mode" value="clear"
+                onclick="return confirm('저장된 카카오 키를 삭제할까요? 지도가 표시되지 않습니다.');">키 삭제</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="panel" style="margin-top:22px">
   <div class="panel-head"><h2>안내</h2></div>
   <div class="panel-body metro-guide">
     <ul>
@@ -129,6 +181,7 @@
       <li>역이 <strong>2개 미만</strong>이면 노선이 그려지지 않으므로 저장이 차단됩니다.</li>
       <li>노선 코드는 URL·저장 키로 쓰이므로 <strong>영문 소문자·숫자·하이픈</strong>만 사용합니다. (예: <code>daegang-hongdae</code>)</li>
       <li>삭제는 <strong>소프트 삭제</strong>이며, 같은 코드로 다시 등록할 수 있습니다.</li>
+      <li><strong>지도에서 직접 편집</strong>은 관리자로 로그인한 상태에서만 됩니다. 지도 화면에서 역 <strong>위치·이름 변경, 추가, 삭제, 분기(합쳐짐) 지정</strong>이 가능하며, 권한이 없으면 편집 버튼이 보이지 않습니다.</li>
     </ul>
   </div>
 </section>

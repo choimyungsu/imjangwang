@@ -8,6 +8,7 @@ import kr.salzip.imjangwang.model.MetroRoute;
 import kr.salzip.imjangwang.model.MetroStation;
 import kr.salzip.imjangwang.model.MetroTransfer;
 import kr.salzip.imjangwang.service.MetroService;
+import kr.salzip.imjangwang.util.NetworkConfig;
 import kr.salzip.imjangwang.util.WebUtil;
 
 import javax.servlet.ServletException;
@@ -94,11 +95,13 @@ public class AdminMetroServlet extends AdminBaseServlet {
             return;
         }
 
-        // 목록
+        // 목록 (+ 카카오 지도 키 관리)
         List<MetroLine> lines = metroService.adminLines();
         req.setAttribute("pageTitle", "전철노선 관리");
         req.setAttribute("lines", lines);
         req.setAttribute("lineCount", lines.size());
+        req.setAttribute("kakaoKey", NetworkConfig.kakaoJsKey());
+        req.setAttribute("kakaoKeySource", NetworkConfig.configSource());
         adminRender(req, resp, "metro-list", MENU);
     }
 
@@ -118,6 +121,8 @@ public class AdminMetroServlet extends AdminBaseServlet {
             sort(req, resp);
         } else if ("/toggle".equals(path)) {
             toggle(req, resp);
+        } else if ("/kakao".equals(path)) {
+            saveKakaoKey(req, resp);
         } else {
             redirect(req, resp, "/admin/metro");
         }
@@ -256,6 +261,48 @@ public class AdminMetroServlet extends AdminBaseServlet {
                 "전철노선 공개상태 변경: " + line.getLineName() + " → " + line.getActiveText(),
                 WebUtil.clientIp(req));
         flash(req, "\"" + line.getLineName() + "\" 노선을 " + line.getActiveText() + " 상태로 바꿨습니다.");
+        redirect(req, resp, "/admin/metro");
+    }
+
+    // ------------------------------------------------------------------
+    //  카카오 지도 JavaScript 키 (지도 화면용)
+    // ------------------------------------------------------------------
+    /**
+     * 카카오 지도 JavaScript 키를 저장합니다.
+     *
+     * <p>값은 DB({@code iw_site_config.network.kakao.javascript.key})에만 저장되고
+     * 소스·WAR 에는 남지 않습니다. 저장 즉시 전 방문자의 지도 화면에 반영됩니다.</p>
+     *
+     * <p>{@code mode=clear} 이면 키를 삭제합니다.</p>
+     */
+    private void saveKakaoKey(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        String mode = str(req, "mode");
+        String key = str(req, "kakaoKey").trim();
+
+        if ("clear".equals(mode)) {
+            NetworkConfig.saveKakaoJsKey("");
+            logDao.write(adminId(req), "DELETE", "CONFIG", null,
+                    "카카오 지도 키 삭제 (/admin/metro)", WebUtil.clientIp(req));
+            flash(req, "카카오 지도 키를 삭제했습니다. 지도 화면에서 키 입력창이 표시됩니다.");
+            redirect(req, resp, "/admin/metro");
+            return;
+        }
+
+        if (key.isEmpty()) {
+            flashError(req, "카카오 JavaScript 키를 입력하세요.");
+            redirect(req, resp, "/admin/metro");
+            return;
+        }
+        if (key.length() < 20 || !key.matches("^[A-Za-z0-9_-]{20,80}$")) {
+            flashError(req, "키 형식이 올바르지 않습니다. 카카오 Developers 의 JavaScript 키 전체를 붙여넣으세요.");
+            redirect(req, resp, "/admin/metro");
+            return;
+        }
+
+        NetworkConfig.saveKakaoJsKey(key);
+        logDao.write(adminId(req), "UPDATE", "CONFIG", null,
+                "카카오 지도 키 저장 (/admin/metro)", WebUtil.clientIp(req));
+        flash(req, "카카오 지도 키를 저장했습니다. 지도 화면에 바로 반영됩니다.");
         redirect(req, resp, "/admin/metro");
     }
 
