@@ -247,8 +247,36 @@
                 </div>
             </div>
 
+            <!-- 노선 목록 도구: 검색 / 필터 / 개수 (노선이 100건 이상이어도 찾기 쉽게) -->
+            <div id="line-list-tools" class="mb-1.5">
+                <div class="relative">
+                    <svg class="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M20 20l-3.5-3.5"/></svg>
+                    <input id="line-search" type="search" autocomplete="off" spellcheck="false"
+                           placeholder="노선명·역명 검색"
+                           class="w-full pl-7 pr-7 py-1.5 rounded-lg bg-slate-900/80 border border-slate-700 text-[11px] font-bold text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400">
+                    <button id="line-search-clear" type="button" title="검색 지우기"
+                            class="hidden absolute right-1 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-white/10 hover:bg-white/25 text-slate-300 text-[10px] font-black transition">✕</button>
+                </div>
+
+                <div id="line-filters" class="flex items-center gap-1 mt-1 overflow-x-auto no-scrollbar">
+                    <button data-line-filter="all" class="line-filter shrink-0 px-2 py-1 rounded-lg text-[10px] font-black border transition">전체</button>
+                    <button data-line-filter="on" class="line-filter shrink-0 px-2 py-1 rounded-lg text-[10px] font-black border transition">표시중</button>
+                    <button data-line-filter="off" class="line-filter shrink-0 px-2 py-1 rounded-lg text-[10px] font-black border transition">숨김</button>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 mt-1">
+                    <span id="line-count" class="text-[9px] font-bold text-slate-400">노선 정보를 불러오는 중…</span>
+                    <button id="line-reset" type="button" title="검색·필터 초기화" class="shrink-0 text-[9px] font-bold text-slate-500 hover:text-slate-300 transition">초기화</button>
+                </div>
+            </div>
+
+            <!-- 역 검색 결과 (누르면 해당 역으로 이동) -->
+            <div id="station-hits" class="hidden mb-1"></div>
+
             <!-- 노선별 전광판 -->
+            <div id="line-empty" class="hidden text-[10px] text-slate-400 px-1 py-3 leading-relaxed text-center"></div>
             <div id="dashboards" class="grid grid-cols-1 gap-1 max-h-[30vh] md:max-h-[42vh] overflow-y-auto no-scrollbar pr-0.5"></div>
+            <button id="line-more" type="button" class="hidden w-full mt-1 px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-slate-700 text-[10px] font-black text-slate-200 transition"></button>
         </div>
 
         <!-- 우측: 시뮬레이션 컨트롤 패널 -->
@@ -2473,6 +2501,7 @@
             renderBadges();
             rebuildFollowOptions();
             buildVectorBaseMap();
+            applyLineListFilter();
         }
 
         function setLineVisible(key, visible) {
@@ -2535,6 +2564,261 @@
             });
             el.innerHTML = parts.join('');
         }
+
+        /* ============================================================
+         * 13-1. 노선 목록 검색 / 필터 / 더보기
+         *   노선이 100건 이상이어도 좌측 목록에서 바로 찾을 수 있게 합니다.
+         *   표시/숨김 상태는 기존 hiddenLineIds(= isLineVisible) 를 그대로 씁니다.
+         * ============================================================ */
+        const LINE_PAGE_SIZE = 20;
+        /* 이 건수 이하면 끊지 않고 전부 보여 줍니다 (기존 화면 동작 유지). */
+        const LINE_AUTO_ALL = 60;
+        let lineQuery = '';
+        let lineFilterMode = 'all';   /* all | on | off */
+        let lineShown = LINE_PAGE_SIZE;
+
+        /** 노선 1건의 검색 대상 문자열 (노선명·배지·계통·역명·역코드). */
+        function lineHay(line) {
+            const names = (line.stations || []).map(s => (s.name || '') + ' ' + (s.code || '')).join(' ');
+            return [
+                line.label, line.shortLabel, line.badge, line.routeCode, names
+            ].map(v => String(v == null ? '' : v).toLowerCase()).join(' ');
+        }
+
+        /** 검색어(공백 구분 AND)를 노선 1건이 통과하는지. */
+        function lineHitQuery(line) {
+            const q = lineQuery.trim().toLowerCase();
+            if (!q) return true;
+            const hay = lineHay(line);
+            const tokens = q.split(/\s+/).filter(Boolean);
+            for (let i = 0; i < tokens.length; i += 1) {
+                if (hay.indexOf(tokens[i]) < 0) return false;
+            }
+            return true;
+        }
+
+        /** 계통(그룹) 단위로 묶은 노선들. */
+        function lineGroups() {
+            const out = [];
+            const index = {};
+            LINES.forEach(l => {
+                const key = visKey(l);
+                if (!(key in index)) {
+                    index[key] = out.length;
+                    out.push({ key: key, lines: [] });
+                }
+                out[index[key]].lines.push(l);
+            });
+            return out;
+        }
+
+        /** 필터 칩 상태를 칠합니다. */
+        function paintLineFilterChips() {
+            const wrap = document.getElementById('line-filters');
+            if (!wrap) return;
+            wrap.querySelectorAll('[data-line-filter]').forEach(btn => {
+                const on = btn.getAttribute('data-line-filter') === lineFilterMode;
+                btn.className = 'line-filter shrink-0 px-2 py-1 rounded-lg text-[10px] font-black border transition '
+                    + (on
+                        ? 'bg-cyan-500 text-slate-900 border-cyan-400'
+                        : 'bg-slate-800/60 text-slate-300 border-slate-700 hover:bg-slate-700');
+            });
+        }
+
+        /** 검색어에 걸린 역을 위쪽에 모아 보여 줍니다 (누르면 그 역으로 이동). */
+        function renderStationHits() {
+            const box = document.getElementById('station-hits');
+            if (!box) return;
+
+            const q = lineQuery.trim().toLowerCase();
+            if (!q) {
+                box.classList.add('hidden');
+                box.innerHTML = '';
+                return;
+            }
+
+            const hits = [];
+            LINES.forEach(line => {
+                (line.stations || []).forEach((st, idx) => {
+                    const hay = ((st.name || '') + ' ' + (st.code || '')).toLowerCase();
+                    if (hay.indexOf(q) < 0) return;
+                    hits.push({ line: line, st: st, idx: idx });
+                });
+            });
+
+            if (!hits.length) {
+                box.classList.add('hidden');
+                box.innerHTML = '';
+                return;
+            }
+
+            box.innerHTML = '<div class="text-[9px] font-black text-cyan-300 mb-0.5 px-1">역 검색 ' + hits.length + '건</div>'
+                + hits.slice(0, 6).map(h =>
+                    '<button data-station-hit="1" data-hit-line="' + h.line.id + '" data-hit-idx="' + h.idx + '" '
+                    + 'class="w-full text-left flex items-center gap-1 px-1.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 mb-0.5 transition">'
+                    +   '<span class="shrink-0 inline-flex items-center justify-center w-4 h-4 rounded-full text-white text-[8px] font-black" style="background:' + h.line.color + ';">' + h.line.badge + '</span>'
+                    +   '<span class="flex-1 min-w-0 truncate text-[10px] font-bold text-white">' + escapeHtml(h.st.name || '') + '</span>'
+                    +   '<span class="shrink-0 text-[9px] font-bold text-amber-200">' + escapeHtml(h.st.code || '') + '</span>'
+                    + '</button>'
+                ).join('')
+                + (hits.length > 6 ? '<div class="text-[9px] text-slate-400 px-1">외 ' + (hits.length - 6) + '건 · 검색어를 더 입력해 좁혀 보세요</div>' : '');
+
+            box.classList.remove('hidden');
+        }
+
+        /**
+         * 현재 검색어·필터·페이징을 좌측 전광판과 하단 탭에 반영합니다.
+         * 카드/탭을 새로 만들지 않고 display 만 바꾸므로 기존 동작은 그대로입니다.
+         */
+        function applyLineListFilter() {
+            if (!dashboardsEl) return;
+
+            paintLineFilterChips();
+
+            const groups = lineGroups();
+            const matched = groups.filter(g => {
+                const on = isLineVisible(g.key);
+                if (lineFilterMode === 'on' && !on) return false;
+                if (lineFilterMode === 'off' && on) return false;
+                return g.lines.some(lineHitQuery);
+            });
+
+            /* 목록이 짧으면(60건 이하) 기존처럼 전부 보여 주고,
+               100건 이상처럼 길 때만 끊어서 [더 보기]로 나눕니다. */
+            const limit = matched.length <= LINE_AUTO_ALL ? matched.length : lineShown;
+
+            const shownSet = {};
+            matched.forEach((g, i) => { if (i < limit) shownSet[g.key] = true; });
+
+            LINES.forEach(l => {
+                const key = visKey(l);
+                const show = !!shownSet[key];
+
+                const card = dashboardsEl.querySelector('[data-line-row="' + l.id + '"]');
+                if (card) card.style.display = show ? '' : 'none';
+
+                const tab = lineTabsEl ? lineTabsEl.querySelector('[data-line-tab="' + l.id + '"]') : null;
+                if (tab) tab.style.display = show ? '' : 'none';
+            });
+
+            /* 개수 표시 */
+            const countEl = document.getElementById('line-count');
+            const filtering = lineQuery.trim() !== '' || lineFilterMode !== 'all';
+            if (countEl) {
+                countEl.textContent = groups.length
+                    ? (filtering
+                        ? '검색 ' + matched.length + ' / 전체 ' + groups.length + '개'
+                        : '전체 ' + groups.length + '개')
+                    : '노선 0개';
+            }
+
+            /* 더 보기 */
+            const moreBtn = document.getElementById('line-more');
+            if (moreBtn) {
+                const rest = matched.length - limit;
+                if (rest > 0) {
+                    moreBtn.classList.remove('hidden');
+                    moreBtn.textContent = '더 보기 (+' + Math.min(rest, LINE_PAGE_SIZE) + ' · 남은 ' + rest + '개)';
+                } else {
+                    moreBtn.classList.add('hidden');
+                }
+            }
+
+            /* 검색 지우기 버튼 */
+            const clearBtn = document.getElementById('line-search-clear');
+            if (clearBtn) {
+                if (lineQuery) clearBtn.classList.remove('hidden');
+                else clearBtn.classList.add('hidden');
+            }
+
+            /* 빈 상태 안내 */
+            const emptyEl = document.getElementById('line-empty');
+            if (emptyEl) {
+                if (!groups.length) {
+                    emptyEl.innerHTML = '노선 정보를 불러오는 중…';
+                    emptyEl.classList.remove('hidden');
+                } else if (!matched.length) {
+                    emptyEl.innerHTML = '검색 결과가 없습니다.<br><span class="text-slate-500">다른 검색어나 [전체] 필터를 사용해 보세요.</span>';
+                    emptyEl.classList.remove('hidden');
+                } else {
+                    emptyEl.classList.add('hidden');
+                }
+            }
+
+            renderStationHits();
+        }
+
+        (function initLineListEvents() {
+            const search = document.getElementById('line-search');
+            if (search) {
+                search.addEventListener('input', () => {
+                    lineQuery = search.value || '';
+                    lineShown = LINE_PAGE_SIZE;
+                    applyLineListFilter();
+                });
+                search.addEventListener('keydown', ev => {
+                    if (ev.key !== 'Escape') return;
+                    search.value = '';
+                    lineQuery = '';
+                    lineShown = LINE_PAGE_SIZE;
+                    applyLineListFilter();
+                    ev.stopPropagation();
+                });
+            }
+
+            const clearBtn = document.getElementById('line-search-clear');
+            if (clearBtn) {
+                clearBtn.addEventListener('click', () => {
+                    if (search) search.value = '';
+                    lineQuery = '';
+                    lineShown = LINE_PAGE_SIZE;
+                    applyLineListFilter();
+                });
+            }
+
+            const filters = document.getElementById('line-filters');
+            if (filters) {
+                filters.addEventListener('click', ev => {
+                    const btn = ev.target.closest('[data-line-filter]');
+                    if (!btn) return;
+                    lineFilterMode = btn.getAttribute('data-line-filter');
+                    lineShown = LINE_PAGE_SIZE;
+                    applyLineListFilter();
+                });
+            }
+
+            const moreBtn = document.getElementById('line-more');
+            if (moreBtn) {
+                moreBtn.addEventListener('click', () => {
+                    lineShown += LINE_PAGE_SIZE;
+                    applyLineListFilter();
+                });
+            }
+
+            const resetBtn = document.getElementById('line-reset');
+            if (resetBtn) {
+                resetBtn.addEventListener('click', () => {
+                    if (search) search.value = '';
+                    lineQuery = '';
+                    lineFilterMode = 'all';
+                    lineShown = LINE_PAGE_SIZE;
+                    applyLineListFilter();
+                });
+            }
+
+            const hitsBox = document.getElementById('station-hits');
+            if (hitsBox) {
+                hitsBox.addEventListener('click', ev => {
+                    const btn = ev.target.closest('[data-station-hit]');
+                    if (!btn) return;
+                    const line = LINE_BY_ID[btn.getAttribute('data-hit-line')];
+                    if (!line) return;
+                    const idx = Number(btn.getAttribute('data-hit-idx'));
+                    if (!Number.isFinite(idx)) return;
+                    focusStation(line, idx, true);
+                });
+            }
+        })();
 
         /**
          * 노선 1개를 화면용 노선 설정 배열로 전개합니다.
@@ -2862,6 +3146,7 @@
             rebuildFollowOptions();
             updateDirectionBadge(line);
             buildVectorBaseMap();
+            applyLineListFilter();
 
             line.state.isDwelling = true;
             line.state.dwellTimer = 0.15 + (line.index * 0.18);
@@ -2908,6 +3193,7 @@
             renderBadges();
             rebuildFollowOptions();
             buildVectorBaseMap();
+            applyLineListFilter();
 
             if (activeLineId === line.id) {
                 if (LINES.length) selectLine(LINES[0].id);

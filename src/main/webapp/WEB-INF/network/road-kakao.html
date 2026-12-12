@@ -185,9 +185,34 @@
                 <a href="__IW_CTX__/" class="shrink-0 text-[10px] font-bold text-cyan-300 hover:text-cyan-200 transition">← 임장왕</a>
             </div>
 
+            <div id="road-list-tools" class="mb-1.5">
+                <div class="relative">
+                    <svg class="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M20 20l-3.5-3.5"/></svg>
+                    <input id="road-search" type="search" autocomplete="off" spellcheck="false"
+                           placeholder="도로명·접속도로 검색"
+                           class="w-full pl-7 pr-7 py-1.5 rounded-lg bg-slate-900/80 border border-slate-700 text-[11px] font-bold text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400">
+                    <button id="road-search-clear" type="button" title="검색 지우기"
+                            class="hidden absolute right-1 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-white/10 hover:bg-white/25 text-slate-300 text-[10px] font-black transition">✕</button>
+                </div>
+
+                <div id="road-filters" class="flex items-center gap-1 mt-1 overflow-x-auto no-scrollbar">
+                    <button data-road-filter="all" class="road-filter shrink-0 px-2 py-1 rounded-lg text-[10px] font-black border transition">전체</button>
+                    <button data-road-filter="photo" class="road-filter shrink-0 px-2 py-1 rounded-lg text-[10px] font-black border transition">사진있음</button>
+                    <button data-road-filter="nophoto" class="road-filter shrink-0 px-2 py-1 rounded-lg text-[10px] font-black border transition">사진없음</button>
+                    <button data-road-filter="now" class="road-filter shrink-0 px-2 py-1 rounded-lg text-[10px] font-black border transition">공사중</button>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 mt-1">
+                    <span id="road-count" class="text-[9px] font-bold text-slate-400">불러오는 중…</span>
+                    <button id="road-reset" title="검색·필터 초기화" class="shrink-0 text-[9px] font-bold text-slate-500 hover:text-slate-300 transition">초기화</button>
+                </div>
+            </div>
+
             <div id="dash-roads" class="grid grid-cols-1 gap-1 max-h-[30vh] md:max-h-[46vh] overflow-y-auto no-scrollbar pr-0.5">
                 <div class="text-[10px] text-slate-400 px-1 py-2">도로 정보를 불러오는 중…</div>
             </div>
+
+            <button id="road-more" class="hidden w-full mt-1 px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-slate-700 text-[10px] font-black text-slate-200 transition"></button>
         </div>
 
         <div class="glass-panel rounded-2xl p-2 pointer-events-auto flex flex-wrap items-center justify-between md:justify-end gap-1.5 self-stretch md:self-auto">
@@ -437,6 +462,14 @@
 
         /** 사진 지점 위치 지정 모드. */
         let siteCreateMode = false;
+
+        /* ---------- 목록 검색·필터 (도로가 100건 이상이어도 빠르게 찾기) ---------- */
+        const ROAD_PAGE_SIZE = 20;
+        /* 이 건수 이하면 끊지 않고 전부 보여 줍니다 (기존 화면 동작 유지). */
+        const ROAD_AUTO_ALL = 60;
+        let roadQuery = '';
+        let roadFilterMode = 'all';   /* all | photo | nophoto | now */
+        let roadShown = ROAD_PAGE_SIZE;
 
         /* ============================================================
          * 2. 공통 유틸
@@ -767,9 +800,91 @@
         /* ============================================================
          * 6. 좌측 도로 목록 (탭)
          * ============================================================ */
+        /** 오늘 날짜(YYYY-MM-DD) — 「공사중」 필터 판정용. */
+        function todayIso() {
+            const d = new Date();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            return d.getFullYear() + '-' + mm + '-' + dd;
+        }
+
+        /** 도로 1건이 현재 검색어·필터를 통과하는지 판정합니다. */
+        function matchRoad(road) {
+            /* 1) 검색어 — 도로명·짧은이름·코드·접속도로·시행사·설명 */
+            const q = roadQuery.trim().toLowerCase();
+            if (q) {
+                const hay = [
+                    road.name, road.shortName, road.code,
+                    road.connectRoad, road.contractor, road.description,
+                    road.workPeriod
+                ].map(v => String(v == null ? '' : v).toLowerCase()).join(' ');
+                const tokens = q.split(/\s+/).filter(Boolean);
+                for (let t = 0; t < tokens.length; t++) {
+                    if (hay.indexOf(tokens[t]) < 0) return false;
+                }
+            }
+
+            /* 2) 상태 필터 */
+            if (roadFilterMode === 'photo') {
+                if (photoTotal(road) <= 0) return false;
+            } else if (roadFilterMode === 'nophoto') {
+                if (photoTotal(road) > 0) return false;
+            } else if (roadFilterMode === 'now') {
+                const today = todayIso();
+                if (road.workStart && road.workStart > today) return false;
+                if (road.workEnd && road.workEnd < today) return false;
+                if (!road.workStart && !road.workEnd && !road.workPeriod) return false;
+            }
+            return true;
+        }
+
+        /** 검색·필터를 적용한 도로 목록. */
+        function filteredRoads() {
+            return ROADS.filter(matchRoad);
+        }
+
+        /** 필터 버튼 1개의 클래스를 상태에 맞게 갱신합니다. */
+        function paintRoadFilterChips() {
+            const wrap = $('road-filters');
+            if (!wrap) return;
+            wrap.querySelectorAll('[data-road-filter]').forEach(btn => {
+                const on = btn.getAttribute('data-road-filter') === roadFilterMode;
+                btn.className = 'road-filter shrink-0 px-2 py-1 rounded-lg text-[10px] font-black border transition '
+                    + (on
+                        ? 'bg-cyan-500 text-slate-900 border-cyan-400'
+                        : 'bg-slate-800/60 text-slate-300 border-slate-700 hover:bg-slate-700');
+            });
+        }
+
+        /** 도로 1건의 카드 HTML. */
+        function roadCardHtml(road) {
+            const on = selectedRoad && roadKey(selectedRoad) === roadKey(road);
+            const pc = photoTotal(road);
+            const un = (road.sites || []).length;
+            return '<button data-road-key="' + esc(roadKey(road)) + '" '
+                + 'class="road-chip w-full text-left rounded-xl px-2 py-1.5 transition '
+                + (on ? 'bg-slate-800 is-on ring-1 ring-amber-400/70' : 'bg-slate-800/40 hover:bg-slate-800/70') + '">'
+                + '<div class="flex items-center gap-1.5">'
+                +   '<span class="shrink-0 w-2.5 h-2.5 rounded-full" style="background:' + esc(road.color || '#1D4ED8') + ';"></span>'
+                +   '<span class="flex-1 min-w-0 truncate text-[11px] font-black text-white">' + esc(road.shortName || road.name) + '</span>'
+                +   '<span class="shrink-0 text-[9px] font-bold text-slate-400">' + un + '지점</span>'
+                +   '<span class="shrink-0 text-[9px] font-black ' + (pc ? 'text-amber-300' : 'text-slate-600') + '">' + (pc ? pc + '장' : '-') + '</span>'
+                + '</div>'
+                + '<div class="mt-0.5 flex items-center gap-1 pl-4">'
+                +   '<span class="text-[9px] text-slate-400 truncate">' + esc(road.workPeriod || '기간 미정') + '</span>'
+                +   (road.connectRoad ? '<span class="shrink-0 text-[9px] text-slate-500 truncate max-w-[45%]">· ' + esc(road.connectRoad) + '</span>' : '')
+                + '</div>'
+                + '</button>';
+        }
+
         function renderRoadDashboard() {
             const box = $('dash-roads');
             if (!box) return;
+
+            paintRoadFilterChips();
+
+            const countEl = $('road-count');
+            const moreBtn = $('road-more');
 
             if (!ROADS.length) {
                 box.innerHTML = '<div class="text-[10px] text-slate-400 px-1 py-2 leading-relaxed">'
@@ -777,30 +892,64 @@
                         ? '등록된 도로가 없습니다.<br>[도로 그리기]로 첫 도로를 그려 보세요.'
                         : '등록된 도로가 없습니다.')
                     + '</div>';
+                if (countEl) countEl.textContent = '0개';
+                if (moreBtn) moreBtn.classList.add('hidden');
                 return;
             }
 
-            box.innerHTML = ROADS.map(road => {
-                const on = selectedRoad && roadKey(selectedRoad) === roadKey(road);
-                const pc = photoTotal(road);
-                const un = (road.sites || []).length;
-                return '<button data-road-key="' + esc(roadKey(road)) + '" '
-                    + 'class="road-chip w-full text-left rounded-xl px-2 py-1.5 transition '
-                    + (on ? 'bg-slate-800 is-on' : 'bg-slate-800/40 hover:bg-slate-800/70') + '">'
-                    + '<div class="flex items-center gap-1.5">'
-                    +   '<span class="shrink-0 w-2.5 h-2.5 rounded-full" style="background:' + esc(road.color || '#1D4ED8') + ';"></span>'
-                    +   '<span class="flex-1 min-w-0 truncate text-[11px] font-black text-white">' + esc(road.shortName || road.name) + '</span>'
-                    +   '<span class="shrink-0 text-[9px] font-bold text-slate-400">' + un + '지점</span>'
-                    +   '<span class="shrink-0 text-[9px] font-black text-amber-300">' + (pc ? pc + '장' : '-') + '</span>'
-                    + '</div>'
-                    + '<div class="mt-0.5 flex items-center gap-1 pl-4">'
-                    +   '<span class="text-[9px] text-slate-400 truncate">' + esc(road.workPeriod || '기간 미정') + '</span>'
-                    + '</div>'
-                    + '</button>';
-            }).join('');
+            const list = filteredRoads();
 
-            box.querySelectorAll('[data-road-key]').forEach(btn => {
-                btn.addEventListener('click', () => {
+            if (!list.length) {
+                box.innerHTML = '<div class="text-[10px] text-slate-400 px-1 py-3 leading-relaxed text-center">'
+                    + '검색 결과가 없습니다.<br>'
+                    + '<span class="text-slate-500">다른 검색어나 [전체] 필터를 사용해 보세요.</span>'
+                    + '</div>';
+                if (countEl) countEl.textContent = '0 / ' + ROADS.length + '개';
+                if (moreBtn) moreBtn.classList.add('hidden');
+                return;
+            }
+
+            /* 목록이 짧으면(60건 이하) 기존처럼 전부 보여 주고,
+               100건 이상처럼 길 때만 끊어서 [더 보기]로 나눕니다. */
+            const limit = list.length <= ROAD_AUTO_ALL ? list.length : roadShown;
+            const shown = list.slice(0, limit);
+            box.innerHTML = shown.map(roadCardHtml).join('');
+
+            /* 개수 표시 */
+            if (countEl) {
+                const filtering = roadQuery.trim() !== '' || roadFilterMode !== 'all';
+                countEl.textContent = filtering
+                    ? ('검색 ' + list.length + ' / 전체 ' + ROADS.length + '개')
+                    : ('전체 ' + ROADS.length + '개');
+            }
+
+            /* 더 보기 */
+            if (moreBtn) {
+                const rest = list.length - shown.length;
+                if (rest > 0) {
+                    moreBtn.classList.remove('hidden');
+                    moreBtn.textContent = '더 보기 (+' + Math.min(rest, ROAD_PAGE_SIZE) + ' · 남은 ' + rest + '개)';
+                } else {
+                    moreBtn.classList.add('hidden');
+                }
+            }
+
+            /* 검색 지우기 버튼 */
+            const clearBtn = $('road-search-clear');
+            if (clearBtn) {
+                if (roadQuery) clearBtn.classList.remove('hidden');
+                else clearBtn.classList.add('hidden');
+            }
+        }
+
+        /** 카드 클릭 (목록이 다시 그려지므로 위임 방식으로 1회만 등록). */
+        function initRoadListEvents() {
+            const box = $('dash-roads');
+            if (box && !box.dataset.wired) {
+                box.dataset.wired = '1';
+                box.addEventListener('click', ev => {
+                    const btn = ev.target.closest('[data-road-key]');
+                    if (!btn) return;
                     const key = btn.getAttribute('data-road-key');
                     if (selectedRoad && roadKey(selectedRoad) === key) {
                         selectRoad(null);
@@ -808,7 +957,73 @@
                         selectRoad(findRoadByKey(key));
                     }
                 });
-            });
+            }
+
+            const search = $('road-search');
+            if (search && !search.dataset.wired) {
+                search.dataset.wired = '1';
+                search.addEventListener('input', () => {
+                    roadQuery = search.value || '';
+                    roadShown = ROAD_PAGE_SIZE;
+                    renderRoadDashboard();
+                });
+                /* ESC 로 검색 비우기 */
+                search.addEventListener('keydown', ev => {
+                    if (ev.key === 'Escape') {
+                        search.value = '';
+                        roadQuery = '';
+                        roadShown = ROAD_PAGE_SIZE;
+                        renderRoadDashboard();
+                        ev.stopPropagation();
+                    }
+                });
+            }
+
+            const clearBtn = $('road-search-clear');
+            if (clearBtn && !clearBtn.dataset.wired) {
+                clearBtn.dataset.wired = '1';
+                clearBtn.addEventListener('click', () => {
+                    const el = $('road-search');
+                    if (el) el.value = '';
+                    roadQuery = '';
+                    roadShown = ROAD_PAGE_SIZE;
+                    renderRoadDashboard();
+                });
+            }
+
+            const filters = $('road-filters');
+            if (filters && !filters.dataset.wired) {
+                filters.dataset.wired = '1';
+                filters.addEventListener('click', ev => {
+                    const btn = ev.target.closest('[data-road-filter]');
+                    if (!btn) return;
+                    roadFilterMode = btn.getAttribute('data-road-filter');
+                    roadShown = ROAD_PAGE_SIZE;
+                    renderRoadDashboard();
+                });
+            }
+
+            const moreBtn = $('road-more');
+            if (moreBtn && !moreBtn.dataset.wired) {
+                moreBtn.dataset.wired = '1';
+                moreBtn.addEventListener('click', () => {
+                    roadShown += ROAD_PAGE_SIZE;
+                    renderRoadDashboard();
+                });
+            }
+
+            const resetBtn = $('road-reset');
+            if (resetBtn && !resetBtn.dataset.wired) {
+                resetBtn.dataset.wired = '1';
+                resetBtn.addEventListener('click', () => {
+                    const el = $('road-search');
+                    if (el) el.value = '';
+                    roadQuery = '';
+                    roadFilterMode = 'all';
+                    roadShown = ROAD_PAGE_SIZE;
+                    renderRoadDashboard();
+                });
+            }
         }
 
         function syncRoadChips() {
@@ -1916,6 +2131,9 @@
                 showToast('지도를 클릭해 지점 위치를 지정하세요');
                 setTimeout(() => { if (map) map.setCursor('crosshair'); }, 30);
             });
+
+            /* 좌측 도로 목록 — 검색·필터·더보기 (목록은 계속 다시 그려지므로 1회만 등록) */
+            initRoadListEvents();
         })();
 
         /* ESC — 모드/패널 닫기 */
