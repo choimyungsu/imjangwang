@@ -1438,7 +1438,8 @@
         }
 
         /* ============================================================
-         * 10. 배경 참고 레이어 (지구·수계·기존 철도·장래연장·레이블)
+         * 10. 배경 참고 레이어 (기존 철도 · 장래연장 · 레이블)
+         *     — 지구 폴리곤과 수계(물길)는 제거했습니다.
          * ============================================================ */
         const EXISTING_RAIL_LINES = [
             {
@@ -1547,37 +1548,15 @@
         function buildVectorBaseMap() {
             clearVectorBase();
 
-            // 1) 지구 폴리곤
-            const districts = [
-                { coords: [[37.5510, 126.7780], [37.5502, 126.7902], [37.5428, 126.7920], [37.5390, 126.7842], [37.5424, 126.7772]], color: '#0e7490' },
-                { coords: [[37.5372, 126.7912], [37.5364, 126.8030], [37.5286, 126.8044], [37.5268, 126.7950], [37.5310, 126.7900]], color: '#94a3b8' },
-                { coords: [[37.5480, 126.8300], [37.5470, 126.8720], [37.5380, 126.9100], [37.5280, 126.9100], [37.5270, 126.8400], [37.5350, 126.8230]], color: '#64748b' }
-            ];
+            /* 지구 폴리곤(영역 표시)과 수계(물길) 레이어는 지도 위에 찌꺼기처럼 남아 제거했습니다.
+               기존 철도망·장래연장 점선·지구명 레이블만 그립니다. */
 
-            districts.forEach(d => {
-                const poly = new kakao.maps.Polygon({
-                    path: toPath(d.coords),
-                    strokeWeight: 1.1,
-                    strokeColor: '#475569',
-                    strokeOpacity: 0.45,
-                    fillColor: d.color,
-                    fillOpacity: 0.08
-                });
-                addBaseItem(poly);
-            });
-
-            // 2) 수계
-            addBasePolyline([[37.5290, 126.9300], [37.5380, 126.9080], [37.5480, 126.8900], [37.5680, 126.8450], [37.5880, 126.8000], [37.6100, 126.7700]],
-                { weight: 15, color: '#93c5fd', opacity: 0.55 });
-            addBasePolyline([[37.5290, 126.7150], [37.5210, 126.7350], [37.5160, 126.7530], [37.5110, 126.7700]],
-                { weight: 4, color: '#93c5fd', opacity: 0.55 });
-
-            // 3) 기존 철도망
+            // 1) 기존 철도망
             EXISTING_RAIL_LINES.forEach(entry => {
                 addBasePolyline(existingLineCoords(entry), { weight: entry.weight, color: entry.color, opacity: 0.42 });
             });
 
-            // 4) 장래 연장 점선 — 숨긴 노선은 그리지 않습니다(잔상 방지)
+            // 2) 장래 연장 점선 — 숨긴 노선은 그리지 않습니다(잔상 방지)
             LINES.forEach(line => {
                 if (!isLineVisible(visKey(line))) return;
                 if (!line.future || !Array.isArray(line.future.offsets) || line.future.offsets.length < 2) return;
@@ -1595,7 +1574,7 @@
                     { zIndex: 6 });
             });
 
-            // 5) 지구명 / 행정구역 레이블
+            // 3) 지구명 / 행정구역 레이블
             const geoLabels = [
                 { text: '부천 대장지구', lat: 37.5455, lng: 126.7830, size: '10px', major: true },
                 { text: '오정구', lat: 37.5300, lng: 126.7990, size: '10px', major: false },
