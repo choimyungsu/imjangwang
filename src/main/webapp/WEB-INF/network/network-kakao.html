@@ -170,6 +170,10 @@
         .vis-btn.is-off { color: #94a3b8; }
         .vis-btn:active { transform: scale(0.88); }
 
+        /* 열차 표시/숨김 토글 — 숨김(is-off) 상태에서는 회색 처리 */
+        .train-toggle.is-off { background: #f1f5f9; color: #94a3b8; border-color: #e2e8f0; }
+        .train-toggle.is-off svg { color: #94a3b8 !important; }
+
         .vis-dot {
             display: block; width: 8px; height: 8px; border-radius: 9999px;
             transition: opacity 0.15s ease, box-shadow 0.15s ease;
@@ -320,6 +324,12 @@
             <button id="btn-reverse" title="모든 노선 방향 동시 전환" class="flex items-center gap-1 px-2 py-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-800 border border-slate-200 font-bold text-xs shadow-sm transition">
                 <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
                 <span>방향전환</span>
+            </button>
+
+            <!-- 열차 표시/숨김 (기본: 열차 다님) -->
+            <button id="btn-trains" aria-pressed="true" title="열차를 숨깁니다 (노선·역은 그대로)" class="train-toggle flex items-center gap-1 px-2 py-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-800 border border-slate-200 font-bold text-xs shadow-sm transition">
+                <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 3h8a3 3 0 013 3v10a3 3 0 01-3 3H8a3 3 0 01-3-3V6a3 3 0 013-3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M5 10h14M9 19l-2 2M15 19l2 2"/><circle cx="9" cy="14.5" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="14.5" r="1" fill="currentColor" stroke="none"/></svg>
+                <span id="text-trains">열차 숨기기</span>
             </button>
 
             <!-- 추적 대상 선택 -->
@@ -1032,6 +1042,12 @@
         const LINE_VIS_KEY = 'iw_metro_visible_v1';
         let hiddenLineIds = {};
 
+        /* 열차 표시/숨김 — 기본값은 "열차 다님"(true).
+         * 숨김 상태에서도 시뮬레이션은 계속 돌아가므로 다시 켜면
+         * 현재 위치에서 바로 이어서 달립니다. */
+        const TRAIN_VIS_KEY = 'iw_metro_trains_v1';
+        let trainsVisible = true;
+
         let map = null;
         let mapEl = null;
 
@@ -1134,8 +1150,9 @@
 
         function setTrail(line, coords) {
             if (!line.layers || !line.layers.trail) return;
-            /* 숨긴 노선의 잔상(주행 궤적)이 다시 그려지지 않도록 막습니다. */
-            if (!isLineVisible(visKey(line))) {
+            /* 숨긴 노선의 잔상(주행 궤적)이 다시 그려지지 않도록 막습니다.
+             * 열차를 숨긴 상태에서도 궤적은 그리지 않습니다. */
+            if (!isLineVisible(visKey(line)) || !trainsVisible) {
                 line.layers.trail.setMap(null);
                 return;
             }
@@ -1424,7 +1441,8 @@
             const overlay = makeOverlay(start[0], start[1], el, {
                 xAnchor: 0.5, yAnchor: 0.5, zIndex: 2000 + line.index * 40, clickable: false
             });
-            overlay.setMap(map);
+            /* 기본은 표시. "열차 숨기기" 옵션이 켜져 있으면 처음부터 그리지 않습니다. */
+            overlay.setMap(trainsVisible ? map : null);
 
             return {
                 setLatLng: (a, b) => {
@@ -2496,7 +2514,8 @@
         function applyLineVisibility(line) {
             if (!line) return;
             const on = isLineVisible(visKey(line));
-            if (line.train) line.train.setMap(on ? map : null);
+            /* 열차는 "노선 표시" + "열차 표시" 옵션이 모두 켜졌을 때만 그립니다. */
+            if (line.train) line.train.setMap(on && trainsVisible ? map : null);
             if (line.markers) line.markers.forEach((mk, idx) => {
                 // 분기 계통이 같은 역을 공유하면 한 번만 그립니다.
                 const shared = line.hiddenMarkerIdx && line.hiddenMarkerIdx[idx];
@@ -2504,10 +2523,11 @@
             });
             if (line.handles) line.handles.forEach(h => h.marker.setMap(null));
             /* 주행 궤적(trail)은 경로를 비워야 잔상이 남지 않습니다. */
-            if (!on && line.layers && line.layers.trail) {
+            if ((!on || !trainsVisible) && line.layers && line.layers.trail) {
                 try { line.layers.trail.setPath([]); } catch (e) { /* 무시 */ }
             }
             Object.keys(line.layers || {}).forEach(k => {
+                if (k === 'trail') return; /* 궤적은 setTrail()이 열차 표시 여부까지 보고 관리합니다. */
                 if (line.layers[k]) line.layers[k].setMap(on ? map : null);
             });
 
@@ -2521,6 +2541,54 @@
             }
         }
 
+        /* ---------- 열차 표시/숨김 ---------- */
+        function loadTrainVisible() {
+            /* 저장값이 없으면 기본은 "열차 다님"(true)입니다. */
+            try {
+                const raw = localStorage.getItem(TRAIN_VIS_KEY);
+                trainsVisible = raw === null ? true : raw !== '0';
+            } catch (err) { trainsVisible = true; }
+        }
+
+        function saveTrainVisible() {
+            try { localStorage.setItem(TRAIN_VIS_KEY, trainsVisible ? '1' : '0'); } catch (err) { /* 무시 */ }
+        }
+
+        /* 열차(및 주행 궤적)만 따로 켜고 끕니다. 노선·역 표시는 그대로 둡니다. */
+        function applyTrainVisibility() {
+            LINES.forEach(line => {
+                if (!line) return;
+                const show = trainsVisible && isLineVisible(visKey(line));
+                if (line.train) line.train.setMap(show ? map : null);
+                if (!line.layers || !line.layers.trail) return;
+                if (!show) {
+                    try { line.layers.trail.setPath([]); } catch (e) { /* 무시 */ }
+                    line.layers.trail.setMap(null);
+                }
+            });
+            /* 다시 켠 경우: stepLine이 다음 프레임에 현재 위치부터 궤적을 다시 그립니다.
+             * (setTrail이 trail 레이어를 다시 지도에 붙입니다) */
+            updateTrainToggleBtn();
+        }
+
+        function updateTrainToggleBtn() {
+            const btn = document.getElementById('btn-trains');
+            if (!btn) return;
+            btn.classList.toggle('is-off', !trainsVisible);
+            btn.setAttribute('aria-pressed', trainsVisible ? 'true' : 'false');
+            btn.title = trainsVisible ? '열차를 숨깁니다 (노선·역은 그대로)' : '숨긴 열차를 다시 표시합니다';
+            const text = document.getElementById('text-trains');
+            if (text) text.textContent = trainsVisible ? '열차 숨기기' : '열차 보기';
+        }
+
+        function setTrainsVisible(visible) {
+            trainsVisible = !!visible;
+            saveTrainVisible();
+            /* 보이지 않는 열차를 계속 따라다니지 않도록 추적을 해제합니다. */
+            if (!trainsVisible && followTarget) setFollowMode('none');
+            applyTrainVisibility();
+        }
+
         function applyAllVisibility() {
             LINES.forEach(applyLineVisibility);
             renderLineFilter();
@@ -2528,6 +2596,7 @@
             rebuildFollowOptions();
             buildVectorBaseMap();
             applyLineListFilter();
+            updateTrainToggleBtn();
         }
 
         function setLineVisible(key, visible) {
@@ -3351,6 +3420,8 @@
             line.markers = line.stations.map((_, idx) => buildStationMarker(line, idx));
             buildCurveHandles(line);
             line.train = makeTrainMarker(line);
+            /* 옵션이 "열차 숨기기"면 새 노선의 열차도 그리지 않습니다. */
+            if (!trainsVisible && line.train) line.train.setMap(null);
 
             createDashboardCard(line);
             createLineTab(line);
@@ -4489,6 +4560,8 @@
 
             buildVectorBaseMap();
             loadHiddenIds();
+            loadTrainVisible();
+            updateTrainToggleBtn();
 
             /* 권한이 없으면 편집 도구 자체를 숨깁니다 (아이콘도 보이지 않음). */
             if (!IS_ADMIN) {
@@ -4661,6 +4734,12 @@
 
         document.getElementById('btn-reverse').addEventListener('click', () => {
             LINES.forEach(line => toggleDirection(line, false));
+        });
+
+        /* 열차 표시/숨김 (기본: 열차 다님). 숨겨도 시뮬레이션은 계속 돌아갑니다. */
+        document.getElementById('btn-trains').addEventListener('click', () => {
+            setTrainsVisible(!trainsVisible);
+            showToast(trainsVisible ? '열차를 표시합니다' : '열차를 숨겼습니다 (노선·역은 그대로)');
         });
 
         /* 노선 표시/숨김 칩 */
