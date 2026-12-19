@@ -315,16 +315,20 @@ public class AdminRoadMapServlet extends AdminBaseServlet {
         double lat = doubleOf(body, "lat");
         double lng = doubleOf(body, "lng");
 
+        /* roadId 0 = 도로에 속하지 않는 독립 지점 */
         RoadSite site = roadService.addSite(roadId, name, lat, lng,
                 strOf(body, "address"), strOf(body, "connectRoad"));
 
+        boolean standalone = site.getRoadId() <= 0L;
         logDao.write(adminId(req), "CREATE", "ROAD_SITE", Long.valueOf(site.getSiteId()),
-                "도로 사진 지점 추가: " + site.getSiteNameOrCode() + " (" + site.getSiteCode() + ")",
+                (standalone ? "도로 독립 사진 지점 추가: " : "도로 사진 지점 추가: ")
+                        + site.getSiteNameOrCode() + " (" + site.getSiteCode() + ")",
                 WebUtil.clientIp(req));
 
         writeJson(resp, 200, "{\"ok\":true,\"siteId\":" + site.getSiteId()
                 + ",\"code\":" + quote(site.getSiteCode())
-                + ",\"name\":" + quote(site.getSiteName()) + "}");
+                + ",\"name\":" + quote(site.getSiteName())
+                + ",\"standalone\":" + standalone + "}");
     }
 
     private void updateSite(HttpServletRequest req, HttpServletResponse resp, Map<String, String> body)

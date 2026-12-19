@@ -207,15 +207,18 @@ public class RoadService {
     /**
      * 지점을 추가합니다.
      *
+     * <p>{@code roadId <= 0} 이면 <b>도로에 속하지 않는 독립 지점</b>으로 저장합니다.
+     * 독립 지점에도 도로 지점과 똑같이 사진을 올릴 수 있습니다.</p>
+     *
      * @return 추가된 지점 (siteId 채워짐)
      */
     public RoadSite addSite(long roadId, String name, double lat, double lng,
                             String address, String connectRoad) {
-        if (roadId <= 0L) {
-            throw new IllegalArgumentException("도로를 지정하세요.");
-        }
-        if (dao.findById(roadId, false) == null) {
+        if (roadId > 0L && dao.findById(roadId, false) == null) {
             throw new IllegalArgumentException("도로를 찾을 수 없습니다.");
+        }
+        if (roadId < 0L) {
+            roadId = 0L;   /* 0 = 독립 지점 */
         }
         checkLatLng(lat, lng);
 
@@ -237,6 +240,15 @@ public class RoadService {
         long id = dao.insertSite(s);
         s.setSiteId(id);
         return s;
+    }
+
+    /** 도로에 속하지 않는 독립 지점 목록 (사진 포함). */
+    public List<RoadSite> standaloneSites() {
+        List<RoadSite> sites = dao.findStandaloneSites();
+        for (RoadSite s : sites) {
+            s.setPhotos(dao.findPhotosBySite(s.getSiteId()));
+        }
+        return sites;
     }
 
     /** 지점 정보를 수정합니다 (이름·위치·설명). */
@@ -396,6 +408,23 @@ public class RoadService {
         }
 
         sb.append("],\"total\":").append(roads.size());
+
+        /* 도로에 속하지 않는 독립 지점 — 최상위 "sites" 로 함께 내려줍니다.
+         * (도로 선택과 무관하게 지도에 표시하고, 사진도 똑같이 붙습니다) */
+        List<RoadSite> standalone = standaloneSites();
+        for (RoadSite s : standalone) {
+            centerLat += Math.round(s.getLat() * 1000000d);
+            centerLng += Math.round(s.getLng() * 1000000d);
+            pointTotal++;
+        }
+        sb.append(",\"sites\":[");
+        for (int i = 0; i < standalone.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            appendSite(sb, standalone.get(i), withIds);
+        }
+        sb.append(']');
 
         if (pointTotal > 0) {
             sb.append(",\"center\":{\"lat\":")

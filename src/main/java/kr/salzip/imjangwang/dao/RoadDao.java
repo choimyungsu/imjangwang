@@ -238,6 +238,18 @@ public class RoadDao {
         return Db.query(sql, SITE_MAPPER, roadId);
     }
 
+    /**
+     * 도로에 속하지 않는 "독립 지점" (road_id IS NULL).
+     *
+     * <p>도로와 연관이 없어도 지점을 찍고 사진을 올릴 수 있습니다.</p>
+     */
+    public List<RoadSite> findStandaloneSites() {
+        String sql = "SELECT site_id, road_id, site_code, site_name, lat, lng, address, "
+                + "connect_road, sort_order, created_at FROM iw_road_site "
+                + "WHERE road_id IS NULL ORDER BY sort_order ASC, site_id ASC";
+        return Db.query(sql, SITE_MAPPER);
+    }
+
     /** 지점 1건. */
     public RoadSite findSite(long siteId) {
         String sql = "SELECT site_id, road_id, site_code, site_name, lat, lng, address, "
@@ -378,11 +390,12 @@ public class RoadDao {
     //  사진 매핑 지점
     // ------------------------------------------------------------------
 
-    /** 지점 추가. */
+    /** 지점 추가. roadId 가 0 이면 도로에 속하지 않는 독립 지점(road_id NULL)으로 저장합니다. */
     public long insertSite(RoadSite s) {
         String sql = "INSERT INTO iw_road_site (road_id, site_code, site_name, lat, lng, address, "
                 + "connect_road, sort_order) VALUES (?,?,?,?,?,?,?,?)";
-        return Db.insert(sql, s.getRoadId(), s.getSiteCode(), s.getSiteName(), s.getLat(), s.getLng(),
+        Object roadId = s.getRoadId() > 0L ? Long.valueOf(s.getRoadId()) : null;
+        return Db.insert(sql, roadId, s.getSiteCode(), s.getSiteName(), s.getLat(), s.getLng(),
                 emptyToNull(s.getAddress()), emptyToNull(s.getConnectRoad()), s.getSortOrder());
     }
 
@@ -399,17 +412,37 @@ public class RoadDao {
         Db.update("DELETE FROM iw_road_site WHERE site_id = ?", siteId);
     }
 
-    /** 다음 지점 코드 (P01, P02 …). */
+    /** roadId 가 0 이면 독립 지점(road_id IS NULL) 을 대상으로 합니다. */
+    private static String roadScope(long roadId) {
+        return roadId > 0L ? "road_id = ?" : "road_id IS NULL";
+    }
+
+    private static Object roadScopeParam(long roadId) {
+        return roadId > 0L ? Long.valueOf(roadId) : null;
+    }
+
+    /** 다음 지점 코드 (P01, P02 …). roadId 0 이면 독립 지점 전용 번호를 씁니다. */
     public String nextSiteCode(long roadId) {
-        int n = (int) Db.queryLong("SELECT COUNT(*) FROM iw_road_site WHERE road_id = ?", roadId);
+        String scope = roadScope(roadId);
+        Object param = roadScopeParam(roadId);
+        int n = (int) (roadId > 0L
+                ? Db.queryLong("SELECT COUNT(*) FROM iw_road_site WHERE " + scope, param)
+                : Db.queryLong("SELECT COUNT(*) FROM iw_road_site WHERE " + scope));
         // 삭제 후 번호가 겹치지 않도록 최대 번호를 기준으로 씁니다.
-        List<String> codes = Db.query(
-                "SELECT site_code FROM iw_road_site WHERE road_id = ?", new Db.RowMapper<String>() {
+        String codeSql = "SELECT site_code FROM iw_road_site WHERE " + scope;
+        List<String> codes = roadId > 0L
+                ? Db.query(codeSql, new Db.RowMapper<String>() {
                     @Override
                     public String map(ResultSet rs) throws SQLException {
                         return rs.getString("site_code");
                     }
-                }, roadId);
+                }, param)
+                : Db.query(codeSql, new Db.RowMapper<String>() {
+                    @Override
+                    public String map(ResultSet rs) throws SQLException {
+                        return rs.getString("site_code");
+                    }
+                });
         int max = 0;
         for (String c : codes) {
             if (c != null && c.length() > 1 && c.charAt(0) == 'P') {
@@ -426,25 +459,37 @@ public class RoadDao {
 
     /** 다음 지점 정렬 순서. */
     public int nextSiteSort(long roadId) {
-        return (int) Db.queryLong(
-                "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM iw_road_site WHERE road_id = ?", roadId);
+        String scope = roadScope(roadId);
+        String sql = "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM iw_road_site WHERE " + scope;
+        return (int) (roadId > 0L
+                ? Db.queryLong(sql, roadScopeParam(roadId))
+                : Db.queryLong(sql));
     }
 
     /** 도로의 지점 개수. */
     public int countSites(long roadId) {
-        return (int) Db.queryLong("SELECT COUNT(*) FROM iw_road_site WHERE road_id = ?", roadId);
+        String scope = roadScope(roadId);
+        return (int) (roadId > 0L
+                ? Db.queryLong("SELECT COUNT(*) FROM iw_road_site WHERE " + scope, roadScopeParam(roadId))
+                : Db.queryLong("SELECT COUNT(*) FROM iw_road_site WHERE " + scope));
+    }
+
+    /** 독립 지점 수. */
+    public int countStandaloneSites() {
+        return (int) Db.queryLong("SELECT COUNT(*) FROM iw_road_site WHERE road_id IS NULL");
     }
 
     // ------------------------------------------------------------------
     //  사진
     // ------------------------------------------------------------------
 
-    /** 사진 등록. */
+    /** 사진 등록. roadId 가 0 이면 독립 지점 사진(road_id NULL)으로 저장합니다. */
     public long insertPhoto(RoadPhoto p) {
         String sql = "INSERT INTO iw_road_photo (road_id, site_id, period_label, taken_at, caption, "
                 + "file_path, original_name, mime_type, file_size, sort_order) "
                 + "VALUES (?,?,?,?,?,?,?,?,?,?)";
-        return Db.insert(sql, p.getRoadId(), p.getSiteId(), p.getPeriodLabel(),
+        Object roadId = p.getRoadId() > 0L ? Long.valueOf(p.getRoadId()) : null;
+        return Db.insert(sql, roadId, p.getSiteId(), p.getPeriodLabel(),
                 toSqlDate(p.getTakenAt()), emptyToNull(p.getCaption()),
                 p.getFilePath(), p.getOriginalName(), p.getMimeType(), p.getFileSize(),
                 p.getSortOrder());

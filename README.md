@@ -244,6 +244,25 @@ b|김포~수서|G02,G03,G04,G05,G06,G08|B
 | POST | `/admin/metro/map/branch` | `{lineId, stationId, side:"tail"\|"head"}` |
 | POST | `/admin/metro/map/kakao` | `{key}` 또는 `{mode:"clear"}` |
 
+### 🛣️ 도로 지도 편집 — 관리자만 (전철노선과 동일한 권한 조건)
+
+`/road` 화면의 도로 편집 도구도 `/network` 와 **똑같은 관리자 조건**(세션 `loginAdmin` → `IS_ADMIN`)에서만 열립니다.
+비로그인 방문자는 `html.iw-guest` 로 편집 버튼(`도로 그리기` · `사진 지점` · `독립 지점`)이 처음부터 숨겨지고,
+쓰기 API(`/admin/road/map/*`, `/admin/road/photo/upload`)는 `AdminAuthFilter` + `CsrfFilter` 가 302(로그인) / 403 으로 막습니다.
+
+| 기능 | 조작 |
+|---|---|
+| **도로 정보 수정** | 지도에서 도로 클릭 → [정보 수정] → 도로명·공사기간·접속도로·시행사·설명 저장 |
+| **등록된 도로 선형 변경** | 도로 클릭 → [선형 다시 그리기] → 기존 선형이 점으로 미리 채워짐 → 점 추가(클릭)·[되돌리기] → [저장] (저장 시 기존 선형 교체) |
+| **사진 지점(도로 소속)** | [사진 지점] → 도로 선택 후 지도 클릭 → 지점 생성 → 지점 패널에서 사진 업로드 |
+| **독립 지점(도로 무관)** | **[독립 지점]** → 도로 선택 없이 지도 클릭 → 지점 생성(`roadId 0` → DB `road_id NULL`) → 동일한 지점 패널에서 사진 업로드·수정·삭제 |
+| 지점 위치 이동 | 관리자면 마커를 끌어 이동(드래그 종료 시 자동 저장) |
+| 사진 보기 | 마커/목록 클릭 → 기간대별 썸네일 → 전체 화면 뷰어 |
+
+- 독립 지점은 `database/11_road_standalone_site.sql` (`iw_road_site.road_id`, `iw_road_photo.road_id` → **NULL 허용**) 적용 후 사용할 수 있습니다.
+- JSON 응답에 **최상위 `sites` 배열**(도로에 속하지 않는 독립 지점)이 추가되고, 지점 코드는 독립 지점 범위에서 `P01…` 로 따로 매겨집니다.
+- 공개 API `/api/road/roads` · 관리자 API `/admin/road/map/roads` 모두 `sites` 를 포함하며, 독립 지점의 사진도 `/admin/road/photo/upload` (`siteId`) 로 동일하게 업로드됩니다.
+
 ### 🛣️ 도로 지도 편집 API (`/admin/road/map/*`, 관리자 전용)
 
 | METHOD | 경로 | 설명 |
@@ -254,7 +273,7 @@ b|김포~수서|G02,G03,G04,G05,G06,G08|B
 | POST | `/admin/road/map/road/meta` | 도로 정보 수정 `{roadId, name, shortName, workPeriod, connectRoad, contractor, description, workStart, workEnd}` |
 | POST | `/admin/road/map/road/points` | **선형 다시 그리기** `{roadId, points:"위도,경도;…"}` |
 | POST | `/admin/road/map/road/delete` | 도로 삭제(소프트) `{roadId}` |
-| POST | `/admin/road/map/site/create` | 사진 지점 추가 `{roadId, name, lat, lng, address, connectRoad}` (코드 P01… 자동) |
+| POST | `/admin/road/map/site/create` | 사진 지점 추가 `{roadId, name, lat, lng, address, connectRoad}` (코드 P01… 자동). **`roadId:0` = 도로 무관 독립 지점** (응답에 `standalone:true`) |
 | POST | `/admin/road/map/site/update` | 지점 수정 `{siteId, name, lat, lng, address, connectRoad}` |
 | POST | `/admin/road/map/site/move` | **마커 드래그** `{siteId, lat, lng}` |
 | POST | `/admin/road/map/site/delete` | 지점 삭제 `{siteId}` (사진 파일도 물리 삭제) |

@@ -126,6 +126,7 @@
         /* ---------- 권한별 숨김 ---------- */
         html.iw-guest #btn-draw-road,
         html.iw-guest #btn-add-site,
+        html.iw-guest #btn-add-point,
         html.iw-guest #road-draw-bar,
         html.iw-guest #site-create-bar,
         html.iw-guest .admin-only { display: none !important; }
@@ -226,6 +227,12 @@
                     class="flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-800 border border-slate-200 font-bold text-xs shadow-sm transition">
                 <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-5.5 7-11a7 7 0 10-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.4"/></svg>
                 <span>사진 지점</span>
+            </button>
+
+            <button id="btn-add-point" title="도로와 무관한 독립 지점을 추가합니다"
+                    class="admin-only flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-800 border border-slate-200 font-bold text-xs shadow-sm transition">
+                <svg class="w-4 h-4 text-teal-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.6"/></svg>
+                <span>독립 지점</span>
             </button>
 
             <button id="btn-fit-bounds" title="전체 도로 한눈에 보기"
@@ -448,6 +455,13 @@
 
         /** 서버에서 받은 도로 목록 (선형·지점·사진 포함). */
         let ROADS = [];
+        /** 도로에 속하지 않는 "독립 지점" 목록 (최상위 sites). */
+        let POINTS = [];
+        /** 독립 지점 마커를 그릴 때 쓰는 가상의 도로 정보 (색·이름만 사용). */
+        const STANDALONE_ROAD = {
+            roadId: 0, code: 'point', name: '독립 지점', shortName: '독립 지점',
+            color: '#475569', colorDark: '#1e293b', sites: []
+        };
         /** 현재 선택된 도로 (roadId 또는 code 로 식별). */
         let selectedRoad = null;
         /** 현재 열려 있는 사진 지점. */
@@ -462,6 +476,8 @@
 
         /** 사진 지점 위치 지정 모드. */
         let siteCreateMode = false;
+        /** true 면 도로에 속하지 않는 독립 지점으로 추가합니다. */
+        let siteCreateStandalone = false;
 
         /* ---------- 목록 검색·필터 (도로가 100건 이상이어도 빠르게 찾기) ---------- */
         const ROAD_PAGE_SIZE = 20;
@@ -563,6 +579,8 @@
                 .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
                 .then(data => {
                     ROADS = (data && Array.isArray(data.roads)) ? data.roads : [];
+                    /* 도로에 속하지 않는 독립 지점 (서버가 최상위 sites 로 내려줍니다) */
+                    POINTS = (data && Array.isArray(data.sites)) ? data.sites : [];
                     return data;
                 });
         }
@@ -603,6 +621,22 @@
                     }
                 });
                 road._pins = [];
+            });
+
+            /* 독립 지점 마커도 함께 지웁니다. */
+            POINTS.forEach(site => {
+                if (site._marker) {
+                    try { site._marker.setMap(null); } catch (e) { /* 무시 */ }
+                    site._marker = null;
+                    site._highlighted = false;
+                }
+            });
+        }
+
+        /** 도로에 속하지 않는 독립 지점 마커를 그립니다 (항상 표시). */
+        function renderPointPins() {
+            POINTS.forEach(site => {
+                drawSitePin(STANDALONE_ROAD, site);
             });
         }
 
@@ -775,6 +809,14 @@
                 });
             });
 
+            POINTS.forEach(s => {
+                if (!s._marker || !s._highlighted) return;
+                if (site && s === site) return;
+                try { s._marker.setImage(siteMarkerImage(STANDALONE_ROAD, s, false)); } catch (e) { /* 무시 */ }
+                s._marker.setZIndex(200);
+                s._highlighted = false;
+            });
+
             if (!site || !road || !site._marker) return;
             try { site._marker.setImage(siteMarkerImage(road, site, true)); } catch (e) { /* 무시 */ }
             site._marker.setZIndex(320);
@@ -787,6 +829,8 @@
             clearRoadLayers();
             const visible = visibleRoads();
             visible.forEach(road => drawRoad(road));
+            /* 독립 지점은 도로 선택과 무관하게 항상 표시합니다. */
+            renderPointPins();
             renderRoadDashboard();
             syncRoadChips();
         }
@@ -1627,7 +1671,7 @@
 
             $('draw-title').textContent = editingRoadId ? '도로 선형 다시 그리기' : '새 도로 그리기';
             $('draw-hint').textContent = editingRoadId
-                ? '지도를 클릭해 새 선형을 그리세요. 저장하면 기존 선형이 교체됩니다.'
+                ? '기존 선형이 표시됩니다. 점을 더 찍거나 [되돌리기]로 지워 새 선형을 만든 뒤 저장하세요. (저장 시 기존 선형이 교체됩니다)'
                 : '지도를 클릭할 때마다 선형 점이 추가됩니다. 도로를 따라 순서대로 찍어 주세요.';
 
             if (editingRoadId) {
@@ -1645,6 +1689,11 @@
                 $('draw-connect').value = '';
                 $('draw-color').value = '#1D4ED8';
                 $('draw-fields').classList.remove('hidden');
+            }
+
+            /* 기존 도로 선형 다시 그리기 — 현재 선형을 채워 두어 점을 이어서 수정할 수 있게 합니다. */
+            if (editingRoadId && road && Array.isArray(road.path) && road.path.length >= 2) {
+                draft.points = road.path.map(p => [p[0], p[1]]);
             }
 
             bar.classList.remove('hidden');
@@ -1762,16 +1811,24 @@
         /* ============================================================
          * 12. 사진 지점 추가 모드 (관리자 전용)
          * ============================================================ */
-        function startSiteCreateMode() {
+        /**
+         * 사진 지점 추가 모드.
+         * standalone=true 이면 도로 선택 없이 "독립 지점"(roadId 0)을 추가합니다.
+         */
+        function startSiteCreateMode(standalone) {
             if (!IS_ADMIN) return;
-            if (!selectedRoad) {
+            const pointOnly = (standalone === true || standalone === 'point');
+            if (!pointOnly && !selectedRoad) {
                 showToast('먼저 왼쪽에서 도로를 선택하세요');
                 return;
             }
             cancelDrawMode(true);
             siteCreateMode = true;
-            $('site-create-hint').textContent = '"' + (selectedRoad.shortName || selectedRoad.name)
-                + '" 에 사진 지점을 추가합니다. 지도를 클릭하세요.';
+            siteCreateStandalone = !!pointOnly;
+            $('site-create-hint').textContent = pointOnly
+                ? '도로와 관련 없는 독립 지점을 추가합니다. 지도를 클릭하세요.'
+                : '"' + (selectedRoad.shortName || selectedRoad.name)
+                    + '" 에 사진 지점을 추가합니다. 지도를 클릭하세요.';
             $('site-create-name').value = '';
             show('site-create-bar');
             setTimeout(() => $('site-create-name').focus(), 80);
@@ -1779,19 +1836,21 @@
 
         function cancelSiteCreateMode(silent) {
             siteCreateMode = false;
+            siteCreateStandalone = false;
             hide('site-create-bar');
             if (!silent) { /* 조용히 닫기 */ }
         }
 
         function commitSiteCreate(lat, lng) {
-            if (!selectedRoad) { cancelSiteCreateMode(true); return; }
+            const standalone = siteCreateStandalone;
+            if (!standalone && !selectedRoad) { cancelSiteCreateMode(true); return; }
             const name = ($('site-create-name').value || '').trim() || '사진 지점';
-            const roadId = selectedRoad.roadId;
+            const roadId = standalone ? 0 : selectedRoad.roadId;
 
             adminApi('/site/create', { roadId: roadId, name: name, lat: lat, lng: lng })
                 .then(res => {
                     if (res && res.ok) {
-                        showToast('"' + name + '" 지점을 추가했습니다');
+                        showToast('"' + name + '" ' + (standalone ? '독립 지점' : '지점') + '을 추가했습니다');
                         cancelSiteCreateMode(true);
                         reloadAll();
                     } else {
@@ -1829,11 +1888,23 @@
 
                     if (keepSiteId) {
                         const site = (target.sites || []).find(s => s.siteId === keepSiteId);
-                        if (site) openSitePanel(target, site);
+                        if (site) {
+                            openSitePanel(target, site);
+                        } else {
+                            const ps = POINTS.find(s => s.siteId === keepSiteId);
+                            if (ps) openSitePanel(STANDALONE_ROAD, ps);
+                        }
                     }
-                } else if (data && data.center) {
-                    map.setCenter(toLatLng(data.center.lat, data.center.lng));
-                    map.setLevel(7);
+                } else {
+                    /* 도로가 선택돼 있지 않아도 열려 있던 독립 지점은 다시 열어 줍니다. */
+                    if (keepSiteId) {
+                        const ps = POINTS.find(s => s.siteId === keepSiteId);
+                        if (ps) openSitePanel(STANDALONE_ROAD, ps);
+                    }
+                    if (data && data.center) {
+                        map.setCenter(toLatLng(data.center.lat, data.center.lng));
+                        map.setLevel(7);
+                    }
                 }
             }).catch(err => {
                 showToast('도로 정보를 불러오지 못했습니다');
@@ -2061,13 +2132,19 @@
 
             const btnSite = $('btn-add-site');
             if (btnSite) btnSite.addEventListener('click', () => {
-                if (siteCreateMode) { cancelSiteCreateMode(); } else { startSiteCreateMode(); }
+                if (siteCreateMode && !siteCreateStandalone) { cancelSiteCreateMode(); } else { startSiteCreateMode(false); }
+            });
+
+            const btnPoint = $('btn-add-point');
+            if (btnPoint) btnPoint.addEventListener('click', () => {
+                if (siteCreateMode && siteCreateStandalone) { cancelSiteCreateMode(); } else { startSiteCreateMode(true); }
             });
 
             const btnFit = $('btn-fit-bounds');
             if (btnFit) btnFit.addEventListener('click', () => {
                 const all = [];
                 ROADS.forEach(r => (r.path || []).forEach(p => all.push(p)));
+                POINTS.forEach(s => all.push([s.lat, s.lng]));
                 if (selectedRoad) {
                     const pts = (selectedRoad.path || []).slice();
                     (selectedRoad.sites || []).forEach(s => pts.push([s.lat, s.lng]));
