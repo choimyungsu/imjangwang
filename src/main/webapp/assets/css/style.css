@@ -939,3 +939,45 @@ mark { background: #ffe9a8; color: inherit; padding: 0 2px; border-radius: 2px; 
   word-break: break-all;
   color: var(--ink-soft);
 }
+
+/* ---------- 사이트맵 화면 (/sitemap) ---------- */
+.sitemap-tree { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.sitemap-node { border-bottom: 1px solid var(--line); }
+.sitemap-node > a {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 4px; font-size: 14px; font-weight: 600; color: var(--ink-soft);
+  transition: background .12s, color .12s;
+}
+.sitemap-node > a:hover { background: var(--paper-alt); color: var(--accent); }
+.sitemap-node .sitemap-name { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.sitemap-node .sitemap-name .live-dot { flex: none; }
+.sitemap-meta { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.sitemap-count { font-size: 12px; color: var(--muted-light); font-variant-numeric: tabular-nums; }
+.sitemap-tag {
+  font-size: 10.5px; font-weight: 800; letter-spacing: .02em;
+  padding: 1px 6px; border-radius: 2px;
+  background: #fff5f5; border: 1px solid #f0cfd1; color: var(--accent-dark);
+}
+.sitemap-lv1 { background: #fcfcfb; }
+.sitemap-lv1 > a { padding-left: 18px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.sitemap-lv2 { background: #fcfcfb; }
+.sitemap-lv2 > a { padding-left: 34px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.sitemap-lv1 > a::before, .sitemap-lv2 > a::before {
+  content: "└"; margin-right: 6px; color: var(--line-strong); font-weight: 400;
+}
+
+.sitemap-latest { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.sitemap-latest li {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 4px; border-bottom: 1px solid var(--line);
+}
+.sitemap-latest li > a { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 13.5px; font-weight: 600; }
+.sitemap-latest li > a:hover .t { color: var(--accent); }
+.sitemap-latest .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sitemap-latest .d { flex: none; font-size: 12px; color: var(--muted-light); font-variant-numeric: tabular-nums; }
+.sitemap-more { margin: 18px 0 0; }
+
+@media (max-width: 720px) {
+  .sitemap-latest li { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .sitemap-latest .t { white-space: normal; }
+}

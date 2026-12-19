@@ -27,7 +27,7 @@
             <li><a href="<c:out value='${siteConfig["site.cafe.url"]}'/>" target="_blank" rel="noopener noreferrer">카페</a></li>
           </c:if>
           <li><a href="<c:out value='${ctx}'/>/news">전체 소식</a></li>
-          <li><a href="<c:out value='${ctx}'/>/sitemap.xml">사이트맵</a></li>
+          <li><a href="<c:out value='${ctx}'/>/sitemap">사이트맵</a></li>
           <li><a href="<c:out value='${ctx}'/>/admin/login" rel="nofollow">관리자</a></li>
         </ul>
       </div>

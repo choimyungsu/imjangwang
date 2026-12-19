@@ -223,4 +223,55 @@ public class CategoryService {
     public List<Category> emptyList() {
         return Collections.emptyList();
     }
+
+    // ==================== 사이트맵 화면 (/sitemap) ====================
+
+    /**
+     * 사이트맵 화면용 분야 목록.
+     *
+     * <p>활성 카테고리 트리를 전개 순서(루트 → 하위 → 하위의 하위)로 펼쳐
+     * {@link SitemapCategory#getLevel()} 로 들여쓰기만 한 평면 목록을 돌려줍니다.
+     * 각 분야에는 <b>직접 연결된 공개 콘텐츠 수</b>(ownCount) 와
+     * <b>하위 포함 콘텐츠 수</b>(totalCount) 를 함께 채웁니다.</p>
+     */
+    public List<kr.salzip.imjangwang.model.SitemapCategory> sitemapTree() {
+        List<Category> flat = dao.findAll(true);
+        List<Category> roots = dao.buildTree(flat);
+
+        Map<Long, Integer> own = contentDao.countPublishedByCategory();
+
+        List<kr.salzip.imjangwang.model.SitemapCategory> out =
+                new ArrayList<kr.salzip.imjangwang.model.SitemapCategory>();
+        for (Category r : roots) {
+            addSitemapNode(out, r, 0, own);
+        }
+        return out;
+    }
+
+    private int addSitemapNode(List<kr.salzip.imjangwang.model.SitemapCategory> out,
+                               Category c, int level, Map<Long, Integer> own) {
+        kr.salzip.imjangwang.model.SitemapCategory n =
+                new kr.salzip.imjangwang.model.SitemapCategory();
+        n.setCategoryId(c.getCategoryId());
+        n.setName(c.getCategoryName());
+        n.setSlug(c.getCategorySlug());
+        n.setDescription(c.getDescription());
+        n.setMonitoring(c.isMonitoring());
+        n.setLevel(level);
+
+        Integer cnt = own.get(Long.valueOf(c.getCategoryId()));
+        int ownCount = cnt == null ? 0 : cnt.intValue();
+        n.setOwnCount(ownCount);
+
+        int total = ownCount;
+        List<Category> kids = c.getChildren();
+        if (kids != null) {
+            for (Category k : kids) {
+                total += addSitemapNode(out, k, level + 1, own);
+            }
+        }
+        n.setTotalCount(total);
+        out.add(n);
+        return total;
+    }
 }

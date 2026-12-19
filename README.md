@@ -28,7 +28,8 @@
 | `/road/{id}` | 특정 도로만 열기 (비공개·없는 도로는 전체 보기로) |
 | `/api/road/roads` | **도로 공개 API** (JSON, no-store) — 공개 도로의 선형 좌표·지점·기간대별 사진 |
 | `/api/metro/lines?ids=` | **전철노선 공개 API** (JSON, no-store) — 공개 노선·역·환승·구간곡선·장래연장 좌표. `ids=1,3` 로 특정 노선만 조회 가능 |
-| `/sitemap.xml`, `/robots.txt` | SEO (관리자 영역 자동 제외) |
+| `/sitemap` | **사이트맵 (화면 UI)** — 분야(카테고리) 트리를 들여쓰기 목록으로 펼쳐 보여주는 사람용 사이트맵. 분야별 공개 콘텐츠 수(하위 포함) · 모니터링 뱃지 · 최근 콘텐츠 30건 · 바로가기(홈/전체소식/시세/전철노선보기/도로보기/통합검색) |
+| `/sitemap.xml`, `/robots.txt` | SEO (관리자 영역 자동 제외) — XML 사이트맵은 검색 로봇용으로 그대로 유지 |
 | `/media/{yyyy}/{MM}/{file}` | 업로드 파일 서빙 (Range 지원, 웹루트 밖 저장) |
 
 ### 관리자 (별도 로그인)
@@ -291,6 +292,24 @@ b|김포~수서|G02,G03,G04,G05,G06,G08|B
 먼저 막고, 서블릿에서도 `adminId(req) <= 0` 이면 `401` 을 돌려줍니다.
 화면에서는 `applyStationCoords()` / `appendStationToUserLine()` / `enterEditMode()` /
 `enterDrawMode()` 모두 `IS_ADMIN` 가드로 진입 자체를 막습니다.
+
+### 🗺️ 사이트맵 화면 (`/sitemap`) — XML 이 아닌 화면 UI
+
+검색 로봇용 `/sitemap.xml`(XML) 은 **그대로 두고**, 사람이 보는 **사이트맵 지면**을 `/sitemap` 으로 따로 제공합니다.
+푸터의 `사이트맵` 링크는 화면(`/sitemap`)으로 연결되고, 헤더의 `<link rel="alternate" type="application/xml">` 은 기존 `/sitemap.xml` 을 유지합니다.
+
+| 영역 | 내용 |
+|---|---|
+| 분야별 지면 | 활성 카테고리 트리를 **전개 순서(루트 → 하위 → 하위의 하위)** 로 펼친 들여쓰기 목록. 각 줄에 분야명 · 공개 콘텐츠 수(하위 포함 합계) · 모니터링 주제는 🔴 뱃지와 `모니터링` 태그. 링크는 모니터링 주제 → `/topic/{slug}`, 일반 분야 → `/category/{slug}` |
+| 최근 콘텐츠 | 최신 공개 콘텐츠 30건 (유형 태그 · 제목 · 게시일) + `전체 소식 더 보기` |
+| 사이드바 | 바로가기(홈/전체 소식/시세/전철노선보기/도로보기/통합검색) · 검색엔진용 `/sitemap.xml` 안내 링크 |
+
+**구현**
+- `SitemapPageServlet` (`/sitemap`) → `BaseServlet.render(... "sitemap/index")` (공개, 비회원 열람)
+- `CategoryService.sitemapTree()` → `SitemapCategory` 평면 목록(`level`, `ownCount`, `totalCount`, `monitoring`, `url`)
+  - 직접 연결된 공개 콘텐츠 수는 `ContentDao.countPublishedByCategory()` 한 번의 GROUP BY 쿼리로 집계 (N+1 없음)
+  - `totalCount` 는 하위 분야 합계를 재귀로 누적
+- 뷰: `WEB-INF/views/sitemap/index.jsp`, 스타일: `style.css` 의 `.sitemap-tree` / `.sitemap-node` / `.sitemap-lv0~2` / `.sitemap-latest`
 
 ### 👁️ 노선 표시/숨김 — 잔상 없이
 

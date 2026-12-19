@@ -128,6 +128,26 @@ public class ContentDao {
         return Db.queryLong(sql.toString(), params.toArray());
     }
 
+    /**
+     * 분야별 공개 콘텐츠 수 (그 분야에 <b>직접</b> 연결된 것만, 하위 분야 제외).
+     * 사이트맵 화면의 들여쓰기 목록에서 사용합니다.
+     */
+    public java.util.Map<Long, Integer> countPublishedByCategory() {
+        java.util.Map<Long, Integer> map = new java.util.LinkedHashMap<Long, Integer>();
+        String sql = "SELECT cc.category_id AS cid, COUNT(DISTINCT c.content_id) AS cnt "
+                + "FROM iw_content_category cc "
+                + "JOIN iw_content c ON c.content_id = cc.content_id "
+                + "WHERE " + PUBLISHED_COND + " GROUP BY cc.category_id";
+        Db.query(sql, new Db.RowMapper<Object>() {
+            @Override
+            public Object map(ResultSet rs) throws SQLException {
+                map.put(rs.getLong("cid"), rs.getInt("cnt"));
+                return null;
+            }
+        });
+        return map;
+    }
+
     /** 카테고리 내 유형별 건수 (필터 뱃지). */
     public java.util.Map<String, Integer> countByTypeInCategory(List<Long> categoryIds) {
         java.util.Map<String, Integer> map = new java.util.LinkedHashMap<String, Integer>();
