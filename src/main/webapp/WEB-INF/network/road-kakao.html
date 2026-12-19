@@ -135,12 +135,19 @@
         html.iw-maponly #top-dock,
         html.iw-maponly #bottom-dock,
         html.iw-maponly #road-info-panel,
-        html.iw-maponly #site-panel,
         html.iw-maponly #road-draw-bar,
-        html.iw-maponly #site-create-bar,
+        html.iw-maponly #site-create-bar { display: none !important; }
+        /*
+           사진 지점 팝업(#site-panel)은 지도만 보기에서도 "지점을 눌렀을 때만"
+           단독으로 열립니다(html.iw-site-open). 팝업이 닫혀 있을 때는 지도만 보기
+           상태 그대로라 모바일 세로 화면에서 지도가 가려지지 않습니다.
+        */
         html.iw-maponly #toast { display: none !important; }
+        html.iw-maponly:not(.iw-site-open) #site-panel { display: none !important; }
         #maponly-restore { display: none; }
         html.iw-maponly #maponly-restore { display: flex; }
+        /* 지점 팝업이 열려 있는 동안에는 [패널 보기] 버튼이 팝업을 가리지 않게 숨깁니다. */
+        html.iw-maponly.iw-site-open #maponly-restore { display: none; }
 
         /* 패널 내부 스크롤 */
         #site-panel { max-height: calc(100dvh - 150px); }
@@ -1262,6 +1269,8 @@
             renderSiteBody(road, site);
 
             panel.classList.remove('hidden');
+            /* 지도만 보기 상태에서도 지점 팝업만 단독으로 보이게 합니다 (html.iw-maponly.iw-site-open). */
+            document.documentElement.classList.add('iw-site-open');
             highlightSiteMarker(road, site);
             map.setCenter(toLatLng(site.lat, site.lng));
             if (map.getLevel() > 5) map.setLevel(4);
@@ -1270,6 +1279,7 @@
         function closeSitePanel() {
             const panel = $('site-panel');
             if (panel) panel.classList.add('hidden');
+            document.documentElement.classList.remove('iw-site-open');
             if (selectedSite) highlightSiteMarker(null, null);
             selectedSite = null;
         }
@@ -1919,6 +1929,8 @@
 
         function setMapOnly(on) {
             document.documentElement.classList.toggle('iw-maponly', !!on);
+            /* 지도만 보기로 들어가면 열려 있던 지점 팝업은 숨깁니다. (지점을 누르면 다시 단독으로 열림) */
+            if (on) document.documentElement.classList.remove('iw-site-open');
             try { localStorage.setItem(MAPONLY_KEY, on ? '1' : '0'); } catch (e) { /* 무시 */ }
             setTimeout(() => {
                 if (!map) return;

@@ -390,6 +390,23 @@ b|김포~수서|G02,G03,G04,G05,G06,G08|B
 선택 상태는 `localStorage`(`iw_metro_maponly_v1`)에 기억되며, 전환 시 `map.relayout()` 으로
 지도 크기를 다시 계산합니다. 모바일에서는 전광판 높이도 `22vh` 로 줄여 지도 영역을 확보합니다.
 
+**도로 보기(`/road`) — "지도만 보기"에서 사진 지점 팝업만 단독 표시**
+
+모바일 세로 화면에서는 패널과 사진 지점이 서로 가려지므로, "지도만 보기" 상태에서
+지도 위의 **사진 지점을 누르면 그 지점의 사진 지점 팝업(`#site-panel`)만 단독으로** 열립니다.
+
+| 상태 | 화면 |
+|---|---|
+| `html.iw-maponly` (팝업 닫힘) | 상단 전광판·하단 탭·도로 정보 패널·편집 바 모두 숨김, `#site-panel` 도 숨김 → 지도 전체 화면 |
+| `html.iw-maponly.iw-site-open` (지점 선택) | `#site-panel` 만 표시, `[패널 보기]` 버튼은 팝업을 가리지 않도록 숨김 |
+| 팝업 닫기(✕ / ESC / 지도 클릭) | `iw-site-open` 제거 → 다시 지도만 보기 상태 |
+
+- 구현: `openSitePanel()` 이 `<html>` 에 `iw-site-open` 클래스를 추가하고, `closeSitePanel()` 이 제거합니다.
+  CSS 는 `html.iw-maponly:not(.iw-site-open) #site-panel { display: none !important; }` 로 팝업만 조건부로 엽니다.
+- "지도만 보기"로 **들어갈 때**(`setMapOnly(true)`)는 열려 있던 팝업(`iw-site-open`)을 닫아 순수 지도만 보기로 시작합니다.
+- 선택 상태는 `localStorage`(`iw_road_maponly_v1`)에 기억되며, 전환 시 `map.relayout()` 으로 지도 크기를 다시 계산합니다.
+- 위 동작은 `지도만 보기` 상태에서만 적용되며, 일반(패널 표시) 상태의 기존 화면·동작은 그대로입니다.
+
 ### 🔑 전철노선보기 카카오 키 (별도 파일)
 
 `/network` 화면은 카카오 지도 SDK 를 쓰므로 **JavaScript 키**가 필요합니다.
