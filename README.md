@@ -557,10 +557,18 @@ imjangwang/
 - **자료**: `iw_doc.folder_id` (폴더 삭제 시 소프트 삭제된 폴더는 공개 트리에서 제외). 상태 `PUBLISHED` / `DRAFT` / `PRIVATE`, 공개 화면은 `PUBLISHED` 만 노출.
 - **HTML 업로드/편집**: 서버 업로드 없이 브라우저 `FileReader` 로 `.html` 파일을 읽어 편집창(textarea)에 삽입하고, 제목이 비어 있으면 `<title>` 에서 자동 채움. 이후 자유롭게 편집.
 - **미리보기 / 비주얼 편집**: `Shadow DOM` 으로 사이트 CSS 간섭 없이 미리보기, `contentEditable` 로 직접 편집하면 textarea 로 되돌려 반영.
-- **저장 시 정규화**: `HtmlSanitizer.clean()` (jsoup `Safelist.relaxed()` + `figure/figcaption/mark/del/ins/hr/s`, iframe 제거, `img` 에 `loading=lazy`, 외부 링크 `target=_blank rel=noopener noreferrer nofollow`).
+- **저장 시 정규화 (문서형)**: `HtmlSanitizer.cleanDoc()` — 업로드한 HTML 문서의 **`<style>` · `class` · `id` · 인라인 `style` 을 유지**(디자인 보존)하되 `script`/`iframe`/`on*`/`javascript:`/CSS `expression()`/`@import` 는 제거하고 **하나의 완결된 HTML 문서**(`<!DOCTYPE html>…<head><style>…</style></head><body>…</body></html>`)로 정리합니다. (기사형 본문은 기존 `clean()` 그대로)
+- **본문 렌더링은 iframe 격리**: 문서의 `<style>` 이 사이트 CSS 와 섞이지 않도록 공개 화면은 `<iframe class="doc-frame" src="/archive/frame?doc=ID">` 로 본문을 띄웁니다(`DocsServlet` 에 `/archive/frame` 추가, CSP `frame-src 'self'` 허용). `docs-tree.js` 가 같은 출처 iframe 의 `scrollHeight` 로 높이를 자동 맞춥니다. 과거 저장분(문서형이 아닌 조각)은 기본 타이포그래피로 감싸 표시합니다.
+- **편집 미리보기**: `<style>` 내용을 Shadow DOM 안으로 옮겨 `html/body/:root` 선택자를 `#doc-preview-root` 로 치환해 실제 문서 디자인 그대로 미리보기. 비주얼 편집은 문서형이면 `<body>…</body>` 안쪽만 되돌려 써서 `<head>` 의 `<style>` 을 잃지 않습니다.
 - **공개 URL 은 `/archive`** — `/docs` 는 Tomcat 기본 문서 웹앱(`webapps/docs`)과 겹쳐 302 로 튕기므로 이름을 바꿨습니다. 관리자 URL 은 `/admin/docs` 그대로입니다.
 - 관련 파일: `database/12_docs_schema.sql`, `controller/DocsServlet.java`, `controller/admin/AdminDocsServlet.java`, `service/DocsService.java`, `dao/DocFolderDao.java`, `dao/DocDao.java`, `model/DocFolder.java`, `model/Doc.java`,
-  뷰 `WEB-INF/views/docs/index.jsp` · `views/admin/docs-list.jsp` · `docs-form.jsp` · `docs-folder-form.jsp`, 스타일 `style.css` 의 `.docs-*` / `.doc-*` 블록.
+  뷰 `WEB-INF/views/docs/index.jsp` · `views/admin/docs-list.jsp` · `docs-form.jsp` · `docs-folder-form.jsp`, 스타일 `style.css` 의 `.docs-*` / `.doc-*` / `.iwtree*` 블록, 스크립트 `assets/js/docs-tree.js`.
+
+### 폴더 트리 UI (`.iwtree` 컴포넌트 — `assets/js/docs-tree.js`)
+- 평면 데이터(`ul.iwtree-src > li[data-id][data-parent][data-name][data-count][data-active]`)를 읽어 **중첩 트리**로 렌더 — 폴더 아이콘(SVG) · 점선 연결선(`.iwt-children` + `::before` 가지) · ▶/▼ 접기 화살표(`.iwt-toggle`).
+- **관리자 툴바**: `+`(추가, 선택 폴더 있으면 그 하위로) · 연필(수정) · 휴지통(삭제, 하위 포함 확인창 → 토큰 POST) · 모두 펼치기 · 모두 접기 + `폴더 검색`.
+- **선택/검색**: 라벨 클릭 = 선택(파란 강조) → 오른쪽 자료 목록을 선택 폴더(하위 포함)로 JS 필터(`tr[data-doc-folder]`), 상단에 「…만 표시 / 전체 보기」 안내바.
+- **공개 화면**: 라벨 클릭 = `/archive?folder=ID` 이동, 검색창은 「폴더 검색」 (`iwtree-toolbar-plain`).
 
 ---
 

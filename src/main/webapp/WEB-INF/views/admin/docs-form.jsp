@@ -35,7 +35,7 @@
           <label class="lbl" for="htmlBody">HTML 소스 (직접 입력·수정 가능)</label>
           <textarea class="textarea is-code" id="htmlBody" name="htmlBody" spellcheck="false"
                     placeholder="<!doctype html>&#10;<html>&#10;<body>&#10;  <h1>제목</h1>&#10;  <p>내용…</p>&#10;</body>&#10;</html>"><c:out value="${doc.htmlBody}"/></textarea>
-          <div class="help">script · iframe · on* 속성은 저장 시 자동 제거됩니다. 표·목록·이미지·링크는 그대로 유지됩니다.</div>
+          <div class="help">script · iframe · on* 속성은 저장 시 자동 제거됩니다. 문서의 <code>&lt;style&gt;</code> · <code>class</code> · 색상/타이포그래피는 그대로 유지됩니다.</div>
         </div>
 
         <div class="btn-row" style="margin-bottom:6px">
@@ -46,7 +46,7 @@
         </div>
         <div class="doc-preview-wrap">
           <div id="doc-preview" class="doc-preview"></div>
-          <p class="doc-preview-note" id="doc-preview-note">미리보기 — 실제 공개 화면과 동일한 살균 규칙(script·on* 제거)이 적용됩니다.</p>
+          <p class="doc-preview-note" id="doc-preview-note">미리보기 — 문서에 포함된 &lt;style&gt; 까지 반영됩니다. script·on* 속성만 제거됩니다.</p>
         </div>
       </div>
     </section>
@@ -136,9 +136,30 @@
 
     var ALLOWED_URL = /^(https?:|mailto:|tel:|#|\/|\.\/|\.\.\/|data:image\/)/i;
 
+    var BASE_CSS =
+        '#doc-preview-root{margin:0;font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif;' +
+        'font-size:15px;line-height:1.75;color:#1f2430;word-break:keep-all;overflow-wrap:break-word;padding:4px}' +
+        '#doc-preview-root img{max-width:100%;height:auto}' +
+        '#doc-preview-root table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}' +
+        '#doc-preview-root th,#doc-preview-root td{border:1px solid #d9dce1;padding:8px 10px;text-align:left}' +
+        '#doc-preview-root th{background:#f5f5f3}';
+
+    /* 문서에 들어 있던 <style> 을 모아 미리보기 스코프(#doc-preview-root)에 맞게 변환 */
+    function collectCss(doc) {
+        var out = [];
+        doc.querySelectorAll('style').forEach(function (st) {
+            var css = String(st.textContent || '');
+            /* 문서형 CSS 의 html/body/:root 선택자를 미리보기 루트로 치환 */
+            css = css.replace(/(^|[^\w.#-])(html|body|:root)(?=[\s,{:.#\[])/gi, '$1#doc-preview-root');
+            out.push(css);
+        });
+        return out.join('\n');
+    }
+
+    /* 저장 시 서버(HtmlSanitizer.cleanDoc)와 같은 수준으로 위험 요소/속성만 제거.
+       style·class·id·인라인 style 은 문서 디자인 유지를 위해 남긴다. */
     function sanitize(html) {
         var doc = new DOMParser().parseFromString(html || '', 'text/html');
-        /* 실행/외부 임베드 요소 제거 */
         doc.querySelectorAll('script, iframe, object, embed, link, meta, base, form').forEach(function (el) {
             el.remove();
         });
@@ -157,23 +178,17 @@
                 }
             });
         });
-        var body = doc.body;
-        return body ? body.innerHTML : '';
+        return doc;
     }
 
     function paintPreview() {
-        var clean = sanitize(textarea.value);
+        var doc = sanitize(textarea.value);
+        var docCss = collectCss(doc);
+        var body = doc.body;
+        var clean = body ? body.innerHTML : '';
         if (shadow) {
-            shadow.innerHTML = '<style>' +
-                ':host{display:block}' +
-                'body{margin:0;font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif;font-size:15px;line-height:1.75;color:#1f2430;word-break:keep-all;overflow-wrap:break-word}' +
-                'img{max-width:100%;height:auto}' +
-                'table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}' +
-                'th,td{border:1px solid #d9dce1;padding:8px 10px;text-align:left}' +
-                'th{background:#f5f5f3}' +
-                'blockquote{margin:14px 0;padding:10px 14px;border-left:3px solid #b3121b;background:#fafafa}' +
-                'h1,h2,h3,h4{line-height:1.35}' +
-                '</style><div id="doc-preview-root">' + clean + '</div>';
+            shadow.innerHTML = '<style>' + BASE_CSS + '\n' + docCss + '</style>' +
+                '<div id="doc-preview-root">' + clean + '</div>';
             var root = shadow.getElementById('doc-preview-root');
             if (root) {
                 root.contentEditable = visual && visual.checked ? 'true' : 'false';
@@ -192,7 +207,17 @@
         pushing = true;
         try {
             var root = shadow && shadow.getElementById('doc-preview-root');
-            if (root) { textarea.value = root.innerHTML; }
+            if (!root) { return; }
+            var html = root.innerHTML;
+            var src = textarea.value || '';
+            /* 문서형(<body> 포함)이면 head의 <style> 을 잃지 않도록 body 안쪽만 교체 */
+            var m = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(src);
+            if (m) {
+                var at = src.indexOf(m[0]);
+                textarea.value = src.slice(0, at) + m[0].replace(m[1], html) + src.slice(at + m[0].length);
+            } else {
+                textarea.value = html;
+            }
         } finally {
             pushing = false;
         }
@@ -213,7 +238,7 @@
             if (note) {
                 note.textContent = visual.checked
                     ? '비주얼 편집 켜짐 — 미리보기를 직접 클릭해 글자를 고치면 HTML 소스에 반영됩니다.'
-                    : '미리보기 — 실제 공개 화면과 동일한 살균 규칙(script·on* 제거)이 적용됩니다.';
+                    : '미리보기 — 문서에 포함된 <style> 까지 반영됩니다. script·on* 속성만 제거됩니다.';
             }
         });
     }

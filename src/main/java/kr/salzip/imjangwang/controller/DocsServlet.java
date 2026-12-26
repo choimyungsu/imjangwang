@@ -20,21 +20,42 @@ import java.util.List;
  * GET /archive                좌측 20% 폴더 트리 + 우측 80% 자료 목록
  * GET /archive?folder={id}    해당 폴더(하위 포함)의 자료 목록
  * GET /archive?doc={id}       자료 1건 보기 (HTML 본문 렌더링)
+ * GET /archive/frame?doc={id} 자료 HTML 원문(iframe 격리 렌더링용)
  * </pre>
+ *
+ * <p>자료 HTML 은 업로드한 문서의 {@code <style>} 은 유지하므로 사이트 CSS 와
+ * 섞이지 않도록 {@code /archive?doc=} 화면에서 iframe 으로 격리해 표시합니다.</p>
  *
  * <p>비회원 열람 가능. 편집·트리 관리·HTML 업로드는 관리자 전용
  * ({@code /admin/docs}) 입니다.</p>
  */
-@WebServlet(name = "DocsServlet", urlPatterns = {"/archive"})
+@WebServlet(name = "DocsServlet", urlPatterns = {"/archive", "/archive/frame"})
 public class DocsServlet extends BaseServlet {
 
     private static final long serialVersionUID = 1L;
+
+    /** 문서에 <style> 이 없을 때(과거 저장분·단순 조각) 사용할 기본 타이포그래피. */
+    private static final String BASE_CSS =
+            "html{-webkit-text-size-adjust:100%}"
+            + "body{margin:0;padding:22px 24px;font-family:'Pretendard','Apple SD Gothic Neo',"
+            + "'Malgun Gothic','Noto Sans KR',system-ui,sans-serif;font-size:15.5px;line-height:1.78;"
+            + "color:#2f3540;word-break:keep-all;overflow-wrap:break-word}"
+            + "img{max-width:100%;height:auto}"
+            + "table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}"
+            + "th,td{border:1px solid #e3e5e9;padding:9px 11px;text-align:left}"
+            + "th{background:#f7f7f5}"
+            + "a{color:#1d4ed8}";
 
     private final DocsService docsService = new DocsService();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp)
             throws ServletException, IOException {
+        if (req.getRequestURI().endsWith("/archive/frame")) {
+            frame(req, resp);
+            return;
+        }
+
         long docId = WebUtil.longParam(req, "doc", 0L);
         long folderId = WebUtil.longParam(req, "folder", 0L);
 
@@ -80,5 +101,39 @@ public class DocsServlet extends BaseServlet {
         req.setAttribute("docs", docs);
         req.setAttribute("totalDocs", docsService.countPublished());
         render(req, resp, "docs/index");
+    }
+
+    /**
+     * 자료 HTML 본문을 <b>독립 문서</b>로 응답합니다 (iframe 렌더링 전용).
+     * 저장 시 HtmlSanitizer.cleanDoc 로 정리된 값이며, 여기서는 그대로 내려줍니다.
+     */
+    private void frame(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        long docId = WebUtil.longParam(req, "doc", 0L);
+        Doc doc = docId > 0L ? docsService.findPublished(docId) : null;
+
+        resp.setContentType("text/html; charset=UTF-8");
+        resp.setHeader("Cache-Control", "private, max-age=60");
+
+        if (doc == null) {
+            resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            resp.getWriter().write("<!DOCTYPE html><html lang=\"ko\"><head><meta charset=\"utf-8\">"
+                    + "<title>자료 없음</title></head><body style=\"font-family:sans-serif;padding:24px\">"
+                    + "<p>자료를 찾을 수 없습니다.</p></body></html>");
+            return;
+        }
+
+        String html = doc.getHtmlBody();
+        resp.getWriter().write(wrapIfFragment(html));
+    }
+
+    /** 완결된 HTML 문서가 아니면(과거 저장분·조각) 기본 스타일을 입혀 감쌉니다. */
+    private String wrapIfFragment(String html) {
+        String h = html == null ? "" : html;
+        if (h.toLowerCase().contains("<html")) {
+            return h;
+        }
+        return "<!DOCTYPE html>\n<html lang=\"ko\">\n<head>\n<meta charset=\"utf-8\">\n"
+                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+                + "<style>" + BASE_CSS + "</style>\n</head>\n<body>\n" + h + "\n</body>\n</html>";
     }
 }

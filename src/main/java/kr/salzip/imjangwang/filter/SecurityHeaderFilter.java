@@ -46,7 +46,7 @@ public class SecurityHeaderFilter implements Filter {
                 + "script-src 'self' 'unsafe-inline' https://www.youtube.com https://www.youtube-nocookie.com; "
                 + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
                 + "font-src 'self' data: https://fonts.gstatic.com; "
-                + "frame-src https://www.youtube.com https://www.youtube-nocookie.com; "
+                + "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; "
                 + "connect-src 'self'; "
                 + "object-src 'none'; "
                 + "base-uri 'self'; "

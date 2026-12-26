@@ -1,5 +1,6 @@
 package kr.salzip.imjangwang.model;
 
+import kr.salzip.imjangwang.util.HtmlSanitizer;
 import kr.salzip.imjangwang.util.WebUtil;
 
 import java.io.Serializable;
@@ -204,7 +205,10 @@ public class Doc implements Serializable {
         if (summary != null && !summary.trim().isEmpty()) {
             return summary;
         }
-        String text = WebUtil.stripTags(htmlBody);
+        String text = HtmlSanitizer.docText(htmlBody);
+        if (text == null || text.trim().isEmpty()) {
+            text = WebUtil.stripTags(htmlBody);
+        }
         return WebUtil.cut(text, 120);
     }
 }

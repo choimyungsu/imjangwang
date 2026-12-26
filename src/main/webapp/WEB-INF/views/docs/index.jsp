@@ -41,7 +41,11 @@
   <div class="docs-layout">
 
     <%-- ===== 좌측: 폴더 트리 (약 20%) ===== --%>
-    <aside class="docs-tree" aria-label="자료 폴더 트리">
+    <aside class="docs-tree iwtree" id="docsTree"
+           data-mode="public"
+           data-folder-link="<c:out value='${ctx}'/>/archive?folder="
+           data-empty-text="등록된 폴더가 없습니다."
+           aria-label="자료 폴더 트리">
       <div class="docs-tree-head">
         <h2>폴더</h2>
         <c:if test="${not empty loginAdmin}">
@@ -49,24 +53,26 @@
         </c:if>
       </div>
 
-      <ul class="docs-tree-list">
-        <li class="docs-tree-all ${empty currentFolder and not docView ? 'is-current' : ''}">
-          <a href="<c:out value='${ctx}'/>/archive">전체 자료 <span class="n">${totalDocs}</span></a>
-        </li>
+      <div class="iwtree-toolbar iwtree-toolbar-plain">
+        <input type="search" class="iwt-search" placeholder="폴더 검색" aria-label="폴더 검색">
+      </div>
+
+      <a class="docs-tree-all-link ${empty currentFolder and not docView ? 'is-current' : ''}"
+         href="<c:out value='${ctx}'/>/archive">전체 자료 <span class="n">${totalDocs}</span></a>
+
+      <%-- 폴더 데이터(평면) — docs-tree.js 가 중첩 트리로 그립니다. --%>
+      <ul class="iwtree-src" hidden>
         <c:forEach var="f" items="${flattenTree}">
-          <li class="docs-tree-item docs-tree-lv${f.depth} ${(not empty currentFolder and currentFolder.folderId eq f.folderId) ? 'is-current' : ''}">
-            <a href="<c:out value='${ctx}'/>/archive?folder=${f.folderId}"
-               title="<c:out value='${f.description}'/>">
-              <span class="docs-tree-name"><c:out value="${f.folderName}"/></span>
-              <span class="n">${f.totalDocCount}</span>
-            </a>
-          </li>
+          <li data-id="${f.folderId}" data-parent="${empty f.parentId ? 0 : f.parentId}"
+              data-name="<c:out value='${f.folderName}'/>"
+              data-desc="<c:out value='${f.description}'/>"
+              data-count="${f.totalDocCount}"
+              data-active="${f.active ? 1 : 0}"
+              data-current="${(not empty currentFolder and currentFolder.folderId eq f.folderId) ? 1 : 0}"></li>
         </c:forEach>
       </ul>
 
-      <c:if test="${empty flattenTree}">
-        <p class="docs-tree-empty">등록된 폴더가 없습니다.</p>
-      </c:if>
+      <div class="iwtree-body"></div>
     </aside>
 
     <%-- ===== 우측: 자료 본문 (약 80%) ===== --%>
@@ -98,10 +104,17 @@
               </c:if>
             </header>
 
-            <div class="doc-body prose">
-              <%-- html_body 는 저장 시 HtmlSanitizer 로 살균된 값입니다. --%>
-              <c:out value="${doc.htmlBody}" escapeXml="false"/>
+            <%-- 자료 HTML 은 업로드한 문서의 <style> 을 유지하므로 사이트 CSS 와 섞이지 않도록
+                 /archive/frame 에서 독립 문서로 렌더링해 iframe 으로 격리합니다. --%>
+            <div class="doc-frame-wrap">
+              <iframe class="doc-frame" id="docFrame"
+                      src="<c:out value='${ctx}'/>/archive/frame?doc=${doc.docId}"
+                      title="<c:out value='${doc.title}'/>"
+                      loading="eager" scrolling="no"></iframe>
             </div>
+            <p class="doc-frame-fallback">
+              <a href="<c:out value='${ctx}'/>/archive/frame?doc=${doc.docId}" target="_blank" rel="noopener">자료 원문만 새 창에서 보기 &#8599;</a>
+            </p>
 
             <div class="doc-article-foot">
               <c:if test="${not empty loginAdmin}">
@@ -165,5 +178,7 @@
     </section>
   </div>
 </div>
+
+<script src="<c:out value='${ctx}'/>/assets/js/docs-tree.js"></script>
 
 <%@ include file="/WEB-INF/views/common/footer.jsp" %>

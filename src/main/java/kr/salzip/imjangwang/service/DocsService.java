@@ -191,12 +191,13 @@ public class DocsService {
 
     /**
      * 자료 저장 (신규/수정).
-     * <p>htmlBody 는 저장 전에 {@link kr.salzip.imjangwang.util.HtmlSanitizer} 로 살균합니다.
-     * (script/iframe/on* 제거)</p>
+     * <p>htmlBody 는 저장 전에 {@link kr.salzip.imjangwang.util.HtmlSanitizer#cleanDoc(String)}
+     * 로 살균합니다. (script/iframe/on* 제거, 단 {@code <style>}·{@code class}·인라인 style 은
+     * 유지하여 업로드한 HTML 문서의 디자인을 보존)</p>
      */
     public long saveDoc(Doc form) {
         form.setTitle(form.getTitle() == null ? "" : form.getTitle().trim());
-        form.setHtmlBody(kr.salzip.imjangwang.util.HtmlSanitizer.clean(form.getHtmlBody()));
+        form.setHtmlBody(kr.salzip.imjangwang.util.HtmlSanitizer.cleanDoc(form.getHtmlBody()));
         if (form.getStatus() == null || form.getStatus().trim().isEmpty()) {
             form.setStatus("PUBLISHED");
         }
