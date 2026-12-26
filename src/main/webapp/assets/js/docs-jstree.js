@@ -89,9 +89,11 @@
         var ul = newNode('ul', 'doc-list');
         docs.forEach(function (d) {
             var li = newNode('li', 'doc-list-item');
+            li.setAttribute('data-doc-id', String(d.docId));
 
             var a = newNode('a');
             a.href = '/archive?doc=' + encodeURIComponent(d.docId);
+            a.setAttribute('data-doc-link', String(d.docId));
             var span = newNode('span', 'doc-list-title');
             span.textContent = d.title || '(제목 없음)';
             a.appendChild(span);
@@ -215,11 +217,126 @@
         });
 
         /* ===============================================================
-           공개 모드
+           공개 모드 — 오른쪽: 목록(좌) + 본문(우)
            =============================================================== */
+        var docUrl = box.getAttribute('data-doc-url') || '/api/docs/doc';
+        var split = document.querySelector('.docs-split');
+        var viewer = document.getElementById('docsViewer');
+        var viewFrame = document.getElementById('docFrame');
+        var openedDocId = null;
+
+        function markActive(docId) {
+            var items = document.querySelectorAll('#docsListBody .doc-list-item');
+            Array.prototype.forEach.call(items, function (li) {
+                var on = String(li.getAttribute('data-doc-id')) === String(docId);
+                if (on) { li.classList.add('is-active'); } else { li.classList.remove('is-active'); }
+            });
+        }
+
+        function showViewer(data) {
+            if (!viewer) { return; }
+            openedDocId = String(data.docId);
+            var chip = document.getElementById('docViewChip');
+            var title = document.getElementById('docViewTitle');
+            var upd = document.getElementById('docViewUpdated');
+            var vc = document.getElementById('docViewCount');
+            var snWrap = document.getElementById('docViewSourceNameWrap');
+            var sn = document.getElementById('docViewSourceName');
+            var srcP = document.getElementById('docViewSource');
+            var srcA = document.getElementById('docViewSourceLink');
+            var fb = document.getElementById('docViewFallback');
+            var ed = document.getElementById('docViewEdit');
+            var cl = document.getElementById('docViewClose');
+
+            if (title) { title.textContent = data.title || ''; }
+            if (upd) { upd.textContent = data.updatedText || ''; }
+            if (vc) { vc.textContent = data.viewCount || 0; }
+            if (chip) {
+                if (data.folderName) {
+                    chip.textContent = data.folderName;
+                    chip.href = baseUrl + '?folder=' + encodeURIComponent(data.folderId);
+                    chip.hidden = false;
+                } else {
+                    chip.hidden = true;
+                }
+            }
+            if (snWrap && sn) {
+                sn.textContent = data.sourceName || '';
+                snWrap.hidden = !data.sourceName;
+            }
+            if (srcP && srcA) {
+                if (data.sourceUrl) { srcA.href = data.sourceUrl; srcA.textContent = data.sourceUrl; srcP.hidden = false; }
+                else { srcP.hidden = true; }
+            }
+            if (fb) { fb.href = baseUrl + '/frame?doc=' + encodeURIComponent(data.docId); }
+            if (ed) { ed.href = baseUrl.replace(/\/archive$/, '') + '/admin/docs/edit?docId=' + encodeURIComponent(data.docId); }
+            if (cl) { cl.href = baseUrl + (data.folderId ? '?folder=' + encodeURIComponent(data.folderId) : ''); }
+
+            if (viewFrame) {
+                viewFrame.title = data.title || '자료 본문';
+                viewFrame.src = baseUrl + '/frame?doc=' + encodeURIComponent(data.docId);
+            }
+            viewer.hidden = false;
+            if (split) { split.classList.add('is-open'); }
+            markActive(data.docId);
+        }
+
+        function openDoc(docId, push) {
+            getJson(docUrl + '?id=' + encodeURIComponent(docId), function (data) {
+                if (!data || !data.docId) { return; }
+                showViewer(data);
+                if (push && window.history && window.history.pushState) {
+                    window.history.pushState({ doc: String(docId), folder: selectedId },
+                        '', baseUrl + '?doc=' + encodeURIComponent(docId));
+                }
+            });
+        }
+
+        function closeViewer() {
+            if (!viewer) { return; }
+            viewer.hidden = true;
+            if (split) { split.classList.remove('is-open'); }
+            if (viewFrame) { viewFrame.src = 'about:blank'; }
+            openedDocId = null;
+            markActive(null);
+        }
+
+        if (mode === 'public' && !document.getElementById('docsListBody')) {
+            /* 옛 자료 1건 보기 화면(목록 본문 없음) — 아무것도 하지 않음 */
+        }
+
+        if (mode === 'public') {
+            document.addEventListener('click', function (ev) {
+                var a = ev.target && ev.target.closest ? ev.target.closest('[data-doc-link]') : null;
+                if (!a) { return; }
+                if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) { return; }
+                if (!viewer) { return; }
+                ev.preventDefault();
+                openDoc(a.getAttribute('data-doc-link'), true);
+            });
+            var closeBtn = document.getElementById('docViewClose');
+            if (closeBtn) {
+                closeBtn.addEventListener('click', function (ev) {
+                    if (!viewer) { return; }
+                    ev.preventDefault();
+                    closeViewer();
+                    if (window.history && window.history.pushState) {
+                        window.history.pushState({ folder: selectedId }, '',
+                            baseUrl + (String(selectedId) === '0' ? '' : '?folder=' + encodeURIComponent(selectedId)));
+                    }
+                });
+            }
+            if (viewer && !viewer.hidden) {
+                if (split) { split.classList.add('is-open'); }
+                openedDocId = (document.querySelector('#docsListBody .doc-list-item.is-active')
+                    || { getAttribute: function () { return null; } }).getAttribute('data-doc-id');
+            }
+        }
+
         function publicSelect(node) {
             var id = String(node.id);
             if (!document.getElementById('docsListBody')) { return; }  /* 자료 1건 보기 화면 */
+            if (viewer) { closeViewer(); }
             loadPublicList(id, true);
         }
 
@@ -239,6 +356,12 @@
         if (mode === 'public') {
             window.addEventListener('popstate', function () {
                 if (!inst) { return; }
+                var dm = /[?&]doc=(\d+)/.exec(window.location.search || '');
+                if (dm) {
+                    openDoc(dm[1], false);
+                    return;
+                }
+                if (viewer && !viewer.hidden) { closeViewer(); }
                 var m = /[?&]folder=(\d+)/.exec(window.location.search || '');
                 var id = m ? m[1] : '0';
                 if (!inst.get_node(id)) { id = '0'; }

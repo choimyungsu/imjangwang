@@ -608,3 +608,13 @@ imjangwang/
   - 점선 연결선은 `32px.png` 스프라이트 대신 `.jstree-node::before/::after` 의 `1px dotted #c3c7ce` 로 그림(마지막 자식은 `bottom:50%` 로 ㄴ자)
   - 자료 수 배지 `10px` (`a_attr[data-count]` → `::after`)
 - **좁은 화면에서도 트리 20% / 목록 80%**: `@media (max-width: 900px)` 에서 기존에는 `.docs-layout` 이 1단(`minmax(0,1fr)`)으로 접혀 목록이 트리 **아래**로 내려갔으나, 이제 `.docs-layout`·`.docs-admin-grid` 모두 `minmax(120px, 20%) minmax(0, 1fr)` / `gap:14px` 를 유지해 **한 화면 영역 안에서 좌우 배치**됩니다. (`.docs-tree` 는 `position:static`, 트리 높이는 `max-height: calc(100vh - 260px)` 로 제한)
+
+### 자료 화면 3단 구성 — 트리 / 목록 / 본문을 한 화면에 (요청 #34)
+- **좌→우**: ① 폴더 트리(약 20%) ② 선택한 폴더의 자료 목록 ③ 자료 본문. ②③ 은 오른쪽 `.docs-list-pane` / `.docs-viewer` 로 **같은 화면 영역 안에서 나란히** 놓이며, 각각 좁게(목록) · 넓게(본문) 로 분할됩니다.
+- **목록을 누르면 바로 본문**: 목록의 `a[data-doc-link]` 클릭을 가로채(새로고침 없이) `GET /api/docs/doc?id={id}` 로 메타(제목·폴더·수정일·조회수·출처)를 받고, 본문 iframe(`/archive/frame?doc=ID`) 소스만 바꿔 같은 화면에 표시합니다. `history.pushState('?doc=ID')` 로 주소만 동기화하고 `popstate` 도 처리합니다.
+  - `DocsService.docJson(docId)` — 공개 자료 1건 메타 JSON(없거나 비공개면 `null` → **404**). 이 호출에서 `increaseView` 로 조회수가 1 증가한 값이 응답에 담깁니다.
+  - `DocsApiServlet` 에 `/api/docs/doc` 추가(같은 서블릿, `docs-mode` 인증 규칙 동일).
+  - 본문 패널은 `<div class="docs-viewer" id="docsViewer" hidden>` 이며, `.docs-split.is-open` 일 때만 목록(30%) + 본문(70%) 2열이 됩니다. 자료 목록만 볼 때는 `.docs-split` 이 1열(전체 폭)입니다.
+  - `docs/index.jsp` 는 자료 1건 보기(`?doc=`)에서도 서버에서 같은 폴더의 목록을 함께 렌더하고, 활성 항목에 `.is-active` 를 답니다. `?doc=` 없이 열면 본문 패널은 숨김 상태입니다.
+  - 목록 제목(`a`)은 `href="/archive?doc=ID"` 를 유지해 JS 가 없어도 동작합니다(새 창/새 탭 열기는 그대로).
+- `DocsServlet` 의 `?doc=` 분기에도 `docs`(같은 폴더의 공개 자료 목록) attribute 를 설정합니다.

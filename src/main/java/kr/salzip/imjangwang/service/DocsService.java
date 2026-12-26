@@ -299,6 +299,33 @@ public class DocsService {
     }
 
     /**
+     * 자료 1건 메타 JSON (공개 화면의 목록 → 본문 즉시 표시용).
+     *
+     * <p>공개 자료가 아니거나 없으면 {@code null}. 조회수는 이 호출에서 1 증가하며
+     * 응답에는 증가된 값이 담깁니다. 본문 HTML 은 담지 않고, 화면은 기존
+     * {@code /archive/frame?doc=ID} iframe 을 사용합니다.</p>
+     */
+    public String docJson(long docId) {
+        Doc d = findPublished(docId);
+        if (d == null) {
+            return null;
+        }
+        increaseView(docId);
+
+        StringBuilder sb = new StringBuilder(256);
+        sb.append("{\"docId\":").append(d.getDocId());
+        sb.append(",\"title\":").append(JsonUtil.quote(d.getTitle()));
+        sb.append(",\"folderId\":").append(d.getFolderId() == null ? 0L : d.getFolderId());
+        sb.append(",\"folderName\":").append(JsonUtil.quote(d.getFolderName() == null ? "" : d.getFolderName()));
+        sb.append(",\"updatedText\":").append(JsonUtil.quote(d.getUpdatedText()));
+        sb.append(",\"viewCount\":").append(d.getViewCount() + 1L);
+        sb.append(",\"sourceName\":").append(JsonUtil.quote(d.getSourceName() == null ? "" : d.getSourceName()));
+        sb.append(",\"sourceUrl\":").append(JsonUtil.quote(d.getSourceUrl() == null ? "" : d.getSourceUrl()));
+        sb.append('}');
+        return sb.toString();
+    }
+
+    /**
      * 자료 목록 패널 JSON — 특정 폴더(하위 포함)의 자료 목록.
      * folderId 0 이면 전체. admin=true 면 공개 여부와 무관하게 전체 자료.
      */

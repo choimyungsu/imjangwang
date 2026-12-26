@@ -1036,8 +1036,27 @@ mark { background: #ffe9a8; color: inherit; padding: 0 2px; border-radius: 2px; 
 .docs-main { min-width: 0; }
 .doc-folder-desc { margin: -6px 0 18px; font-size: 13.5px; color: var(--muted); }
 
+[hidden] { display: none !important; }
+
+/* 우측 영역: 목록(좁게) + 본문(넓게) 을 같은 화면 안에 나란히 */
+.docs-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.docs-split.is-open { grid-template-columns: minmax(150px, 30%) minmax(0, 1fr); }
+.docs-split.is-open > .docs-list-pane { border-right: 1px solid var(--line); padding-right: 18px; }
+.docs-list-pane { min-width: 0; }
+.docs-viewer { min-width: 0; }
+.docs-viewer .doc-article-head h2 { font-size: clamp(19px, 2vw, 24px); }
+
 .doc-list { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink); }
 .doc-list-item { padding: 16px 2px; border-bottom: 1px solid var(--line); }
+.doc-list-item.is-active { background: #f4f8ff; box-shadow: inset 3px 0 0 #1d6ef0; padding-left: 10px; }
+.docs-split.is-open .doc-list-title { font-size: 15.5px; }
+.docs-split.is-open .doc-list-item { padding: 12px 2px; }
+.docs-split.is-open .doc-list-item.is-active { padding-left: 10px; }
 .doc-list-title { font-family: var(--serif); font-size: 18px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); }
 .doc-list-title:hover { color: var(--accent); }
 .doc-list-summary { margin: 6px 0 8px; font-size: 13.5px; color: var(--muted); }

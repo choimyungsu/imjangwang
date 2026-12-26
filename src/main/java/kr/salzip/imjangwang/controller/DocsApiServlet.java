@@ -21,13 +21,14 @@ import java.nio.charset.StandardCharsets;
  * <ul>
  *   <li>{@code GET /api/docs/tree?mode=public|admin} — jsTree 중첩 JSON (전체 자료 + 폴더 트리)</li>
  *   <li>{@code GET /api/docs/list?mode=public|admin&folder={id}} — 폴더(하위 포함)의 자료 목록</li>
+ *   <li>{@code GET /api/docs/doc?id={id}} — 공개 자료 1건 메타 (목록에서 클릭 시 본문 패널 표시용)</li>
  * </ul>
  *
  * <p>{@code mode=admin} 은 관리자 세션({@code loginAdmin})이 있어야 응답합니다.
  * 세션이 없으면 403 JSON ({@code {"error":"forbidden"}}) 을 돌려주어
  * 비공개 자료 내용이 노출되지 않도록 합니다.</p>
  */
-@WebServlet(name = "DocsApiServlet", urlPatterns = {"/api/docs/tree", "/api/docs/list"})
+@WebServlet(name = "DocsApiServlet", urlPatterns = {"/api/docs/tree", "/api/docs/list", "/api/docs/doc"})
 public class DocsApiServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -45,6 +46,23 @@ public class DocsApiServlet extends HttpServlet {
         }
 
         String uri = req.getRequestURI();
+
+        if (uri.endsWith("/api/docs/doc")) {
+            long docId = WebUtil.longParam(req, "id", 0L);
+            String docJson = null;
+            try {
+                docJson = docId > 0L ? docsService.docJson(docId) : null;
+            } catch (RuntimeException e) {
+                docJson = null;
+            }
+            if (docJson == null) {
+                write(resp, HttpServletResponse.SC_NOT_FOUND, "{\"error\":\"not_found\"}");
+                return;
+            }
+            write(resp, HttpServletResponse.SC_OK, docJson);
+            return;
+        }
+
         String json;
         try {
             if (uri.endsWith("/api/docs/tree")) {

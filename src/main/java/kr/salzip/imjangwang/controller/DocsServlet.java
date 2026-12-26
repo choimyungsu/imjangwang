@@ -74,10 +74,15 @@ public class DocsServlet extends BaseServlet {
                     : docsService.findFolder(doc.getFolderId());
             List<DocFolder> crumbs = folder == null ? null : docsService.ancestors(folder);
 
+            // 오른쪽 영역: 목록 패널(이 폴더의 자료 목록) + 본문 패널(선택한 자료)
+            List<Doc> docs = folder == null ? docsService.publishedDocs()
+                    : docsService.publishedDocsInFolder(folder.getFolderId());
+
             req.setAttribute("pageTitle", doc.getTitle());
             req.setAttribute("pageDescription", doc.getSummaryOrBody());
             req.setAttribute("doc", doc);
             req.setAttribute("currentFolder", folder);
+            req.setAttribute("docs", docs);
             req.setAttribute("crumbs", crumbs);
             req.setAttribute("tree", tree);
             req.setAttribute("flattenTree", flat);

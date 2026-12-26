@@ -57,6 +57,7 @@
       <div id="docsJstree"
            data-mode="public"
            data-list-url="<c:out value='${ctx}'/>/api/docs/list"
+           data-doc-url="<c:out value='${ctx}'/>/api/docs/doc"
            data-base-url="<c:out value='${ctx}'/>/archive"
            data-current-folder="${empty currentFolder ? 0 : currentFolder.folderId}"
            data-empty-text="등록된 폴더가 없습니다."
@@ -66,45 +67,92 @@
       <script type="application/json" id="docsTreeData">${docsTreeJson}</script>
     </aside>
 
-    <%-- ===== 우측: 자료 본문 (약 80%) ===== --%>
+    <%-- ===== 우측: 자료 목록 + 본문 (약 80%) — 한 화면 안에서 나란히 ===== --%>
     <section class="docs-main" aria-label="자료 내용">
+      <div class="docs-split">
 
-      <c:choose>
-        <%-- ---------- 자료 1건 보기 ---------- --%>
-        <c:when test="${docView}">
+        <%-- ---------- 목록 (jsTree 노드 선택 시 이 영역만 갱신) ---------- --%>
+        <div class="docs-list-pane" id="docsListPane"
+             data-folder="${empty currentFolder ? 0 : currentFolder.folderId}">
+          <div class="section-head">
+            <h2 id="docsListTitle">
+              <c:choose>
+                <c:when test="${not empty currentFolder}"><c:out value="${currentFolder.folderName}"/></c:when>
+                <c:otherwise>전체 자료</c:otherwise>
+              </c:choose>
+            </h2>
+            <span class="more" id="docsListCount">${fn:length(docs)}건</span>
+          </div>
+          <p class="doc-folder-desc" id="docsListDesc"<c:if test="${empty currentFolder or empty currentFolder.description}"> hidden</c:if>><c:out value="${currentFolder.description}"/></p>
+
+          <div id="docsListBody">
+            <c:choose>
+              <c:when test="${empty docs}">
+                <div class="empty-state">
+                  <strong>표시할 자료가 없습니다</strong>
+                  <p>관리자가 자료를 올리면 이곳에 표시됩니다.</p>
+                </div>
+              </c:when>
+              <c:otherwise>
+                <ul class="doc-list">
+                  <c:forEach var="d" items="${docs}">
+                    <li class="doc-list-item${docView and doc.docId eq d.docId ? ' is-active' : ''}"
+                        data-doc-id="${d.docId}">
+                      <a href="<c:out value='${ctx}'/>/archive?doc=${d.docId}" data-doc-link="${d.docId}">
+                        <span class="doc-list-title"><c:out value="${d.title}"/></span>
+                      </a>
+                      <p class="doc-list-summary"><c:out value="${d.summary}"/></p>
+                      <div class="doc-list-meta">
+                        <c:if test="${not empty d.folderName}">
+                          <span class="doc-folder-chip"><c:out value="${d.folderName}"/></span>
+                        </c:if>
+                        <span><c:out value="${d.updatedText}"/></span>
+                        <span>조회 <c:out value="${d.viewCount}"/></span>
+                      </div>
+                    </li>
+                  </c:forEach>
+                </ul>
+              </c:otherwise>
+            </c:choose>
+          </div>
+        </div>
+
+        <%-- ---------- 본문 (목록에서 자료를 누르면 이 패널에 바로 표시) ---------- --%>
+        <div class="docs-viewer" id="docsViewer"<c:if test="${not docView}"> hidden</c:if>>
           <article class="doc-article">
             <header class="doc-article-head">
-              <c:if test="${not empty currentFolder}">
-                <a class="doc-folder-chip" href="<c:out value='${ctx}'/>/archive?folder=${currentFolder.folderId}">
-                  <c:out value="${currentFolder.folderName}"/>
-                </a>
-              </c:if>
-              <h2><c:out value="${doc.title}"/></h2>
+              <a class="doc-folder-chip" id="docViewChip" href="<c:out value='${ctx}'/>/archive<c:if test="${not empty currentFolder}">?folder=${currentFolder.folderId}</c:if>"<c:if test="${empty currentFolder}"> hidden</c:if>><c:out value="${currentFolder.folderName}"/></a>
+              <h2 id="docViewTitle"><c:out value="${doc.title}"/></h2>
               <div class="doc-article-meta">
-                <span>수정 <c:out value="${doc.updatedText}"/></span>
-                <c:if test="${not empty doc.sourceName}">
-                  <span>출처 <c:out value="${doc.sourceName}"/></span>
-                </c:if>
-                <span>조회 <c:out value="${doc.viewCount}"/></span>
+                <span>수정 <span id="docViewUpdated"><c:out value="${doc.updatedText}"/></span></span>
+                <span id="docViewSourceNameWrap"<c:if test="${empty doc.sourceName}"> hidden</c:if>>출처 <span id="docViewSourceName"><c:out value="${doc.sourceName}"/></span></span>
+                <span>조회 <span id="docViewCount"><c:out value="${doc.viewCount}"/></span></span>
               </div>
-              <c:if test="${not empty doc.sourceUrl}">
-                <p class="doc-source">
-                  원문 :
-                  <a href="<c:out value='${doc.sourceUrl}'/>" target="_blank" rel="noopener noreferrer nofollow"><c:out value="${doc.sourceUrl}"/></a>
-                </p>
-              </c:if>
+              <p class="doc-source" id="docViewSource"<c:if test="${empty doc.sourceUrl}"> hidden</c:if>>
+                원문 :
+                <a id="docViewSourceLink" href="<c:out value='${doc.sourceUrl}'/>" target="_blank" rel="noopener noreferrer nofollow"><c:out value="${doc.sourceUrl}"/></a>
+              </p>
             </header>
 
             <%-- 자료 HTML 은 업로드한 문서의 <style> 을 유지하므로 사이트 CSS 와 섞이지 않도록
                  /archive/frame 에서 독립 문서로 렌더링해 iframe 으로 격리합니다. --%>
             <div class="doc-frame-wrap">
-              <iframe class="doc-frame" id="docFrame"
-                      src="<c:out value='${ctx}'/>/archive/frame?doc=${doc.docId}"
-                      title="<c:out value='${doc.title}'/>"
-                      loading="eager" scrolling="no"></iframe>
+              <c:choose>
+                <c:when test="${docView}">
+                  <iframe class="doc-frame" id="docFrame"
+                          src="<c:out value='${ctx}'/>/archive/frame?doc=${doc.docId}"
+                          title="<c:out value='${doc.title}'/>"
+                          loading="eager" scrolling="no"></iframe>
+                </c:when>
+                <c:otherwise>
+                  <iframe class="doc-frame" id="docFrame"
+                          src="" title="자료 본문"
+                          loading="lazy" scrolling="no"></iframe>
+                </c:otherwise>
+              </c:choose>
             </div>
             <p class="doc-frame-fallback">
-              <a href="<c:out value='${ctx}'/>/archive/frame?doc=${doc.docId}" target="_blank" rel="noopener">자료 원문만 새 창에서 보기 &#8599;</a>
+              <a id="docViewFallback" href="<c:out value='${ctx}'/>/archive/frame?doc=${doc.docId}" target="_blank" rel="noopener">자료 원문만 새 창에서 보기 &#8599;</a>
             </p>
 
             <div class="doc-article-foot">
@@ -112,63 +160,16 @@
                 <div class="admin-edit-bar" style="margin:0 0 16px">
                   <span class="admin-edit-flag">관리자 모드 · <c:out value="${loginAdmin.adminName}"/></span>
                   <div class="btn-row">
-                    <a class="btn btn-primary btn-sm" href="<c:out value='${ctx}'/>/admin/docs/edit?docId=${doc.docId}">이 자료 편집</a>
+                    <a class="btn btn-primary btn-sm" id="docViewEdit" href="<c:out value='${ctx}'/>/admin/docs/edit?docId=${doc.docId}">이 자료 편집</a>
                     <a class="btn btn-sm" href="<c:out value='${ctx}'/>/admin/docs">자료 관리</a>
                   </div>
                 </div>
               </c:if>
-              <a class="btn" href="<c:out value='${ctx}'/>/archive<c:if test="${not empty currentFolder}">?folder=${currentFolder.folderId}</c:if>">&larr; 목록으로</a>
+              <a class="btn" id="docViewClose" href="<c:out value='${ctx}'/>/archive<c:if test="${not empty currentFolder}">?folder=${currentFolder.folderId}</c:if>">&larr; 목록으로</a>
             </div>
           </article>
-        </c:when>
-
-        <%-- ---------- 자료 목록 (jsTree 노드 선택 시 이 영역만 갱신) ---------- --%>
-        <c:otherwise>
-          <div class="docs-list-pane" id="docsListPane"
-               data-folder="${empty currentFolder ? 0 : currentFolder.folderId}">
-            <div class="section-head">
-              <h2 id="docsListTitle">
-                <c:choose>
-                  <c:when test="${not empty currentFolder}"><c:out value="${currentFolder.folderName}"/></c:when>
-                  <c:otherwise>전체 자료</c:otherwise>
-                </c:choose>
-              </h2>
-              <span class="more" id="docsListCount">${fn:length(docs)}건</span>
-            </div>
-            <p class="doc-folder-desc" id="docsListDesc"<c:if test="${empty currentFolder or empty currentFolder.description}"> hidden</c:if>><c:out value="${currentFolder.description}"/></p>
-
-            <div id="docsListBody">
-              <c:choose>
-                <c:when test="${empty docs}">
-                  <div class="empty-state">
-                    <strong>표시할 자료가 없습니다</strong>
-                    <p>관리자가 자료를 올리면 이곳에 표시됩니다.</p>
-                  </div>
-                </c:when>
-                <c:otherwise>
-                  <ul class="doc-list">
-                    <c:forEach var="d" items="${docs}">
-                      <li class="doc-list-item">
-                        <a href="<c:out value='${ctx}'/>/archive?doc=${d.docId}">
-                          <span class="doc-list-title"><c:out value="${d.title}"/></span>
-                        </a>
-                        <p class="doc-list-summary"><c:out value="${d.summary}"/></p>
-                        <div class="doc-list-meta">
-                          <c:if test="${not empty d.folderName}">
-                            <span class="doc-folder-chip"><c:out value="${d.folderName}"/></span>
-                          </c:if>
-                          <span><c:out value="${d.updatedText}"/></span>
-                          <span>조회 <c:out value="${d.viewCount}"/></span>
-                        </div>
-                      </li>
-                    </c:forEach>
-                  </ul>
-                </c:otherwise>
-              </c:choose>
-            </div>
-          </div>
-        </c:otherwise>
-      </c:choose>
+        </div>
+      </div>
     </section>
   </div>
 </div>
