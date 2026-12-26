@@ -618,3 +618,11 @@ imjangwang/
   - `docs/index.jsp` 는 자료 1건 보기(`?doc=`)에서도 서버에서 같은 폴더의 목록을 함께 렌더하고, 활성 항목에 `.is-active` 를 답니다. `?doc=` 없이 열면 본문 패널은 숨김 상태입니다.
   - 목록 제목(`a`)은 `href="/archive?doc=ID"` 를 유지해 JS 가 없어도 동작합니다(새 창/새 탭 열기는 그대로).
 - `DocsServlet` 의 `?doc=` 분기에도 `docs`(같은 폴더의 공개 자료 목록) attribute 를 설정합니다.
+
+### 읽기 모드 — 목록을 접고 본문을 넓게 (요청 #35)
+- 3단(트리 20% | 목록 30% | 본문 70%) 이라 본문이 좁다는 요청에 따라, 자료를 **클릭하면 목록 패널을 접고** 본문이 오른쪽 영역 전체(약 80%)를 쓰도록 바꿨습니다. 이제 화면은 **트리 20% | 본문 80%** 2단입니다.
+  - CSS: `.docs-split.is-open > .docs-list-pane { display: none; }` — `.docs-split.is-open` 은 본문만 남아 1열 전체 폭.
+  - 본문 상단 **`doc-view-bar`**: `≡ 목록`(목록으로) · `← 이전` / `다음 →` · `↔ 넓게 보기`.
+- **이전 / 다음**: 목록 DOM(`#docsListBody .doc-list-item[data-doc-id]`)의 순서를 이용해 `syncNav(docId)` 가 이전·다음 링크(`/archive?doc=ID`)를 채웁니다. 클릭하면 `openDoc()` 으로 AJAX 전환(페이지 이동 없음).
+- **넓게 보기(집중 모드)**: `#docViewFocus` 토글 → `#docsLayout.is-focus` (`.docs-layout.is-focus > .docs-tree { display:none }`) 로 **폴더 트리까지 접어** 본문이 화면 전체 폭을 씁니다. `aria-pressed`·버튼 라벨(`↔ 보통 보기`)도 동기화. 목록으로 돌아가면 자동 해제.
+- `?doc=ID` 로 바로 들어와도 같은 읽기 모드(목록 접힘 + 이전/다음)로 열립니다.

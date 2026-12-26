@@ -1038,25 +1038,36 @@ mark { background: #ffe9a8; color: inherit; padding: 0 2px; border-radius: 2px; 
 
 [hidden] { display: none !important; }
 
-/* 우측 영역: 목록(좁게) + 본문(넓게) 을 같은 화면 안에 나란히 */
+/* 우측 영역: 목록 ↔ 본문 을 같은 화면 안에서 전환합니다.
+   · 목록만 볼 때   : 목록이 오른쪽 영역 전체(1열)
+   · 자료를 열었을 때: 목록 패널을 접고(.is-open) 본문이 오른쪽 영역 전체를 사용 */
 .docs-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 22px;
   align-items: start;
 }
-.docs-split.is-open { grid-template-columns: minmax(150px, 30%) minmax(0, 1fr); }
-.docs-split.is-open > .docs-list-pane { border-right: 1px solid var(--line); padding-right: 18px; }
+.docs-split.is-open > .docs-list-pane { display: none; }
 .docs-list-pane { min-width: 0; }
 .docs-viewer { min-width: 0; }
-.docs-viewer .doc-article-head h2 { font-size: clamp(19px, 2vw, 24px); }
+.docs-viewer .doc-article-head h2 { font-size: clamp(21px, 2.3vw, 28px); }
+
+/* 읽기 모드 상단 바: 목록으로 · 이전/다음 · 넓게 보기 */
+.doc-view-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line);
+}
+.doc-view-nav { display: inline-flex; gap: 6px; }
+.doc-view-focus-btn { margin-left: auto; }
+.doc-view-focus-btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+/* 넓게 보기: 폴더 트리까지 접어 본문이 화면 전체 폭을 쓰게 합니다 */
+.docs-layout.is-focus { grid-template-columns: minmax(0, 1fr); }
+.docs-layout.is-focus > .docs-tree { display: none; }
 
 .doc-list { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink); }
 .doc-list-item { padding: 16px 2px; border-bottom: 1px solid var(--line); }
 .doc-list-item.is-active { background: #f4f8ff; box-shadow: inset 3px 0 0 #1d6ef0; padding-left: 10px; }
-.docs-split.is-open .doc-list-title { font-size: 15.5px; }
-.docs-split.is-open .doc-list-item { padding: 12px 2px; }
-.docs-split.is-open .doc-list-item.is-active { padding-left: 10px; }
 .doc-list-title { font-family: var(--serif); font-size: 18px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); }
 .doc-list-title:hover { color: var(--accent); }
 .doc-list-summary { margin: 6px 0 8px; font-size: 13.5px; color: var(--muted); }

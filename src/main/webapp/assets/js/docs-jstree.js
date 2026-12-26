@@ -217,12 +217,21 @@
         });
 
         /* ===============================================================
-           공개 모드 — 오른쪽: 목록(좌) + 본문(우)
+           공개 모드 — 오른쪽 영역: 목록 ↔ 본문 전환(읽기 모드)
+
+           · 목록에서 자료를 누르면 목록 패널을 접고 본문이 오른쪽 영역
+             전체를 씁니다(3단 → 2단, 글자가 훨씬 커짐).
+           · '넓게 보기' 토글은 폴더 트리까지 접어 본문을 화면 전체 폭으로.
+           · 목록이 접힌 대신 '이전 / 다음' 버튼으로 폴더 안 자료를 넘깁니다.
            =============================================================== */
         var docUrl = box.getAttribute('data-doc-url') || '/api/docs/doc';
         var split = document.querySelector('.docs-split');
+        var layoutEl = document.getElementById('docsLayout');
         var viewer = document.getElementById('docsViewer');
         var viewFrame = document.getElementById('docFrame');
+        var focusBtn = document.getElementById('docViewFocus');
+        var prevBtn = document.getElementById('docViewPrev');
+        var nextBtn = document.getElementById('docViewNext');
         var openedDocId = null;
 
         function markActive(docId) {
@@ -231,6 +240,37 @@
                 var on = String(li.getAttribute('data-doc-id')) === String(docId);
                 if (on) { li.classList.add('is-active'); } else { li.classList.remove('is-active'); }
             });
+        }
+
+        /* 목록에 렌더된 자료 id 순서 (이전/다음 이동용). 목록 패널이 접혀 있어도 DOM 은 살아 있습니다. */
+        function listDocIds() {
+            var out = [];
+            var items = document.querySelectorAll('#docsListBody .doc-list-item');
+            Array.prototype.forEach.call(items, function (li) { out.push(li.getAttribute('data-doc-id')); });
+            return out;
+        }
+
+        function syncNav(docId) {
+            var ids = listDocIds();
+            var i = ids.indexOf(String(docId));
+            var prev = i > 0 ? ids[i - 1] : null;
+            var next = (i >= 0 && i < ids.length - 1) ? ids[i + 1] : null;
+            if (prevBtn) {
+                if (prev) { prevBtn.href = baseUrl + '?doc=' + encodeURIComponent(prev); prevBtn.hidden = false; }
+                else { prevBtn.hidden = true; }
+            }
+            if (nextBtn) {
+                if (next) { nextBtn.href = baseUrl + '?doc=' + encodeURIComponent(next); nextBtn.hidden = false; }
+                else { nextBtn.hidden = true; }
+            }
+        }
+
+        function setFocus(on) {
+            if (layoutEl) { layoutEl.classList.toggle('is-focus', !!on); }
+            if (focusBtn) {
+                focusBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+                focusBtn.textContent = on ? '↔ 보통 보기' : '↔ 넓게 보기';
+            }
         }
 
         function showViewer(data) {
@@ -247,6 +287,7 @@
             var fb = document.getElementById('docViewFallback');
             var ed = document.getElementById('docViewEdit');
             var cl = document.getElementById('docViewClose');
+            var back = document.getElementById('docViewBack');
 
             if (title) { title.textContent = data.title || ''; }
             if (upd) { upd.textContent = data.updatedText || ''; }
@@ -271,6 +312,7 @@
             if (fb) { fb.href = baseUrl + '/frame?doc=' + encodeURIComponent(data.docId); }
             if (ed) { ed.href = baseUrl.replace(/\/archive$/, '') + '/admin/docs/edit?docId=' + encodeURIComponent(data.docId); }
             if (cl) { cl.href = baseUrl + (data.folderId ? '?folder=' + encodeURIComponent(data.folderId) : ''); }
+            if (back) { back.href = cl ? cl.href : baseUrl; }
 
             if (viewFrame) {
                 viewFrame.title = data.title || '자료 본문';
@@ -279,6 +321,7 @@
             viewer.hidden = false;
             if (split) { split.classList.add('is-open'); }
             markActive(data.docId);
+            syncNav(data.docId);
         }
 
         function openDoc(docId, push) {
@@ -299,6 +342,9 @@
             if (viewFrame) { viewFrame.src = 'about:blank'; }
             openedDocId = null;
             markActive(null);
+            setFocus(false);
+            if (prevBtn) { prevBtn.hidden = true; }
+            if (nextBtn) { nextBtn.hidden = true; }
         }
 
         if (mode === 'public' && !document.getElementById('docsListBody')) {
@@ -314,6 +360,28 @@
                 ev.preventDefault();
                 openDoc(a.getAttribute('data-doc-link'), true);
             });
+
+            /* 이전 / 다음 자료 — 목록이 접혀 있어도 폴더 안 자료를 이어서 읽습니다 */
+            function navClick(btn) {
+                if (!btn) { return; }
+                btn.addEventListener('click', function (ev) {
+                    var m = /[?&]doc=(\d+)/.exec(btn.getAttribute('href') || '');
+                    if (!m) { return; }
+                    ev.preventDefault();
+                    openDoc(m[1], true);
+                });
+            }
+            navClick(prevBtn);
+            navClick(nextBtn);
+
+            /* 넓게 보기 — 폴더 트리까지 접어 본문이 화면 전체 폭을 쓰게 합니다 */
+            if (focusBtn) {
+                focusBtn.addEventListener('click', function () {
+                    var on = !(layoutEl && layoutEl.classList.contains('is-focus'));
+                    setFocus(on);
+                });
+            }
+
             var closeBtn = document.getElementById('docViewClose');
             if (closeBtn) {
                 closeBtn.addEventListener('click', function (ev) {
@@ -330,6 +398,7 @@
                 if (split) { split.classList.add('is-open'); }
                 openedDocId = (document.querySelector('#docsListBody .doc-list-item.is-active')
                     || { getAttribute: function () { return null; } }).getAttribute('data-doc-id');
+                syncNav(openedDocId);
             }
         }
 

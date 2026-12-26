@@ -38,7 +38,7 @@
     <p class="desc">임장왕이 정리한 개발 자료실입니다. 왼쪽 폴더 트리에서 분류를 고르고, 오른쪽에서 자료를 읽습니다.</p>
   </div>
 
-  <div class="docs-layout">
+  <div class="docs-layout" id="docsLayout">
 
     <%-- ===== 좌측: 폴더 트리 (약 20%) — jsTree ===== --%>
     <aside class="docs-tree docs-jstree-aside" aria-label="자료 폴더 트리">
@@ -120,6 +120,17 @@
         <%-- ---------- 본문 (목록에서 자료를 누르면 이 패널에 바로 표시) ---------- --%>
         <div class="docs-viewer" id="docsViewer"<c:if test="${not docView}"> hidden</c:if>>
           <article class="doc-article">
+
+            <%-- 읽기 모드 상단 바: 목록으로 · 이전/다음 자료 · 넓게 보기(트리까지 숨김) --%>
+            <nav class="doc-view-bar" aria-label="자료 이동">
+              <a class="btn btn-sm" id="docViewBack" href="<c:out value='${ctx}'/>/archive<c:if test="${not empty currentFolder}">?folder=${currentFolder.folderId}</c:if>">&#9776; 목록</a>
+              <span class="doc-view-nav">
+                <a class="btn btn-sm" id="docViewPrev" href="#" aria-label="이전 자료" hidden>&larr; 이전</a>
+                <a class="btn btn-sm" id="docViewNext" href="#" aria-label="다음 자료" hidden>다음 &rarr;</a>
+              </span>
+              <button type="button" class="btn btn-sm doc-view-focus-btn" id="docViewFocus" aria-pressed="false">&#8596; 넓게 보기</button>
+            </nav>
+
             <header class="doc-article-head">
               <a class="doc-folder-chip" id="docViewChip" href="<c:out value='${ctx}'/>/archive<c:if test="${not empty currentFolder}">?folder=${currentFolder.folderId}</c:if>"<c:if test="${empty currentFolder}"> hidden</c:if>><c:out value="${currentFolder.folderName}"/></a>
               <h2 id="docViewTitle"><c:out value="${doc.title}"/></h2>
