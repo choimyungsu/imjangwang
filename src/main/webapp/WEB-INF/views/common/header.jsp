@@ -39,14 +39,14 @@
 <meta name="theme-color" content="#b3121b">
 <meta name="msapplication-TileColor" content="#b3121b">
 <meta name="apple-mobile-web-app-title" content="<c:out value='${siteName}'/>">
-<link rel="stylesheet" href="<c:out value='${ctx}'/>/assets/css/style.css">
+<link rel="stylesheet" href="<c:out value='${ctx}'/>/assets/css/style.css?v=${assetVer}">
 <link rel="alternate" type="application/xml" title="사이트맵" href="<c:out value='${ctx}'/>/sitemap.xml">
 <%-- 자료 폴더 트리(jsTree) — 이 화면에서만 로드 --%>
 <c:if test="${not empty docsTreeJson}">
-<link rel="stylesheet" href="<c:out value='${ctx}'/>/assets/vendor/jstree/themes/default/style.min.css">
-<script src="<c:out value='${ctx}'/>/assets/vendor/jquery-3.7.1.min.js"></script>
-<script src="<c:out value='${ctx}'/>/assets/vendor/jstree/jstree.min.js"></script>
-<script src="<c:out value='${ctx}'/>/assets/js/docs-jstree.js"></script>
+<link rel="stylesheet" href="<c:out value='${ctx}'/>/assets/vendor/jstree/themes/default/style.min.css?v=${assetVer}">
+<script src="<c:out value='${ctx}'/>/assets/vendor/jquery-3.7.1.min.js?v=${assetVer}"></script>
+<script src="<c:out value='${ctx}'/>/assets/vendor/jstree/jstree.min.js?v=${assetVer}"></script>
+<script src="<c:out value='${ctx}'/>/assets/js/docs-jstree.js?v=${assetVer}"></script>
 </c:if>
 <c:if test="${not empty siteConfig['site.analytics.id']}">
 <script async src="https://www.googletagmanager.com/gtag/js?id=<c:out value='${siteConfig["site.analytics.id"]}'/>"></script>

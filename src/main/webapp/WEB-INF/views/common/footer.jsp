@@ -40,6 +40,6 @@
   </div>
 </footer>
 
-<script src="<c:out value='${ctx}'/>/assets/js/app.js"></script>
+<script src="<c:out value='${ctx}'/>/assets/js/app.js?v=${assetVer}"></script>
 </body>
 </html>

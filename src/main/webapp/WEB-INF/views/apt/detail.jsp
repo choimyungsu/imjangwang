@@ -265,6 +265,6 @@
 
 <%-- 차트 데이터: 서버가 조립한 JSON (외부 라이브러리 없이 직접 렌더링) --%>
 <script type="application/json" id="apt-chart-data">${data.chartJson}</script>
-<script src="<c:out value='${ctx}'/>/assets/js/apt.js"></script>
+<script src="<c:out value='${ctx}'/>/assets/js/apt.js?v=${assetVer}"></script>
 
 <%@ include file="/WEB-INF/views/common/footer.jsp" %>

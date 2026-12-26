@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <title>관리자 로그인 : <c:out value="${siteName}"/></title>
-<link rel="stylesheet" href="<c:out value='${ctx}'/>/assets/css/style.css">
+<link rel="stylesheet" href="<c:out value='${ctx}'/>/assets/css/style.css?v=${assetVer}">
 </head>
 <body class="admin-body">
 <div class="admin-login-wrap">

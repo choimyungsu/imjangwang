@@ -39,6 +39,11 @@ public class SecurityHeaderFilter implements Filter {
             response.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
             response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         }
+        // 정적 에셋(css/js)은 JSP 가 ?v=버전 을 붙여 요청하므로 URL 단위로 길게 캐시해도 안전합니다.
+        // (버전은 애플리케이션 기동 시각 — WAR 재배포 = 재기동 = URL 변경)
+        if (path.startsWith("/assets/")) {
+            response.setHeader("Cache-Control", "public, max-age=604800");
+        }
 
         // CSP: 자체 리소스 + YouTube 임베드 + CDN 폰트만 허용
         String csp = "default-src 'self'; "

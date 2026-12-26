@@ -25,6 +25,15 @@ public abstract class BaseServlet extends HttpServlet {
 
     protected static final String VIEW = "/WEB-INF/views/";
 
+    /**
+     * 정적 에셋(style.css / app.js / docs-jstree.js ...) 캐시 무효화용 버전 문자열.
+     *
+     * <p>서버(애플리케이션)가 기동할 때의 시각을 초 단위로 박아 둡니다. 재배포 = 재기동이므로
+     * WAR 를 새로 올릴 때마다 값이 바뀌고, 브라우저가 예전 CSS/JS 를 캐시에서 물고 있어
+     * 화면이 안 바뀌는 문제를 막습니다.</p>
+     */
+    private static final String ASSET_VERSION = String.valueOf(System.currentTimeMillis() / 1000L);
+
     private final SiteConfigDao configDao = new SiteConfigDao();
     private final CategoryService categoryService = new CategoryService();
 
@@ -53,6 +62,9 @@ public abstract class BaseServlet extends HttpServlet {
         req.setAttribute("siteDescription", config.get("site.description"));
         req.setAttribute("siteBaseUrl", AppConfig.siteBaseUrl());
         req.setAttribute("logoPath", WebUtil.mediaUrl(config.get("site.logo")));
+
+        // 정적 에셋(style.css 등) 캐시 무효화용 버전 — JSP 에서 ?v=${assetVer} 로 붙입니다.
+        req.setAttribute("assetVer", ASSET_VERSION);
 
         // 상단 내비게이션: 루트 카테고리 + 하위 2단계
         List<kr.salzip.imjangwang.model.Category> navRoots = categoryService.roots(true);
