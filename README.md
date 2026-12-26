@@ -599,3 +599,12 @@ imjangwang/
 - **공개 화면(/archive)**: 노드를 선택하면 오른쪽 `#docsListBody` 를 AJAX 로 다시 그립니다(폴더명·건수·설명·`.doc-list`). `history.pushState` 로 `?folder=ID` 동기화, `popstate` 처리. 자료 1건 보기(`?doc=`)와 iframe 본문은 그대로.
 - **관리자 화면(/admin/docs)**: 노드 선택 시 `tr[data-doc-folder]` 행을 하위 폴더 포함으로 필터(기존 툴바 추가·수정·삭제·펼침·접힘 연동), 검색은 jsTree search 플러그인(`show_only_matches`).
 - `#docsJstree` 컨테이너 집합 JS: `assets/js/docs-jstree.js` (CSP 때문에 jsTree `worker:false`, iframe 높이 자동 맞춤 포함). `assets/js/docs-tree.js`(이전 `.iwtree` 컴포넌트)는 더 이상 페이지에서 로드하지 않습니다.
+
+### 폴더 트리 — 아이콘 축소 + 20/80 가로 배치 유지 (요청 #33)
+- **아이콘 아주 작게**: jsTree 기본 24px 스프라이트를 쓰지 않고 `#docsJstree` 전용 CSS 로 다시 정의했습니다.
+  - 노드 한 줄 `min-height:21px / line-height:21px`, 들여쓰기 14px
+  - 접기 화살표 `.jstree-ocl` 14px — 스프라이트 대신 CSS 삼각형(`::before`, 펼침 시 90° 회전)
+  - 폴더 아이콘 `.jstree-themeicon` 13×10px — 인라인 SVG(데이터 URI) 폴더, `background-image:none`
+  - 점선 연결선은 `32px.png` 스프라이트 대신 `.jstree-node::before/::after` 의 `1px dotted #c3c7ce` 로 그림(마지막 자식은 `bottom:50%` 로 ㄴ자)
+  - 자료 수 배지 `10px` (`a_attr[data-count]` → `::after`)
+- **좁은 화면에서도 트리 20% / 목록 80%**: `@media (max-width: 900px)` 에서 기존에는 `.docs-layout` 이 1단(`minmax(0,1fr)`)으로 접혀 목록이 트리 **아래**로 내려갔으나, 이제 `.docs-layout`·`.docs-admin-grid` 모두 `minmax(120px, 20%) minmax(0, 1fr)` / `gap:14px` 를 유지해 **한 화면 영역 안에서 좌우 배치**됩니다. (`.docs-tree` 는 `position:static`, 트리 높이는 `max-height: calc(100vh - 260px)` 로 제한)

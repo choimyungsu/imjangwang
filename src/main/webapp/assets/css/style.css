@@ -1085,9 +1085,10 @@ mark { background: #ffe9a8; color: inherit; padding: 0 2px; border-radius: 2px; 
 .doc-preview-note { font-size: 11.5px; color: var(--muted); margin: 6px 0 0; }
 
 @media (max-width: 900px) {
-  .docs-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  /* 자료 화면은 좁은 화면에서도 트리 20% / 목록 80% 가로 배치를 유지합니다 */
+  .docs-layout { grid-template-columns: minmax(120px, 20%) minmax(0, 1fr); gap: 14px; }
   .docs-tree { position: static; max-height: none; }
-  .docs-admin-grid { grid-template-columns: minmax(0, 1fr); }
+  .docs-admin-grid { grid-template-columns: minmax(120px, 20%) minmax(0, 1fr); gap: 14px; }
   .editor-grid { grid-template-columns: minmax(0, 1fr) !important; }
 }
 
@@ -1235,33 +1236,79 @@ a.iwt-label:hover { color: var(--accent); }
 
 /* ============================== 자료 폴더 트리 (jsTree) ============================== */
 .docs-jstree-aside #docsJstree,
-.docs-jstree-admin { padding: 8px 10px 12px 6px; font-size: 13.5px; }
-#docsJstree.jstree-default .jstree-anchor { height: auto; line-height: 1.5; padding: 5px 6px 5px 2px; border-radius: 3px; }
-#docsJstree.jstree-default .jstree-icon:empty { width: 20px; height: 20px; line-height: 20px; }
-#docsJstree.jstree-default .jstree-anchor > .jstree-themeicon { background-image: none; width: 18px; height: 18px; margin-right: 4px; }
+.docs-jstree-admin { padding: 6px 8px 10px 4px; font-size: 12.5px; }
+
+/* 노드 한 줄 — 아이콘을 아주 작게 */
+#docsJstree.jstree-default .jstree-node {
+  min-height: 21px; line-height: 21px;
+  margin-left: 14px; min-width: 14px;
+  background-image: none; position: relative;
+}
+/* 자식 노드로 이어지는 점선 가지 (스프라이트 대신 CSS 로) */
+#docsJstree.jstree-default .jstree-node::before {
+  content: ""; position: absolute; left: -7px; top: 0; bottom: 0;
+  border-left: 1px dotted #c3c7ce;
+}
+#docsJstree.jstree-default .jstree-node.jstree-last::before { bottom: 50%; }
+#docsJstree.jstree-default .jstree-node::after {
+  content: ""; position: absolute; left: -7px; top: 50%; width: 7px;
+  border-top: 1px dotted #c3c7ce;
+}
+#docsJstree.jstree-default > .jstree-container-ul > .jstree-node::before,
+#docsJstree.jstree-default > .jstree-container-ul > .jstree-node::after { display: none; }
+#docsJstree.jstree-default > .jstree-container-ul > .jstree-node { margin-left: 0; }
+#docsJstree.jstree-default .jstree-anchor {
+  height: auto; line-height: 21px;
+  padding: 2px 4px 2px 1px; border-radius: 3px;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* 접기 화살표 — 스프라이트 대신 아주 작은 삼각형 */
+#docsJstree.jstree-default .jstree-icon:empty {
+  width: 14px; height: 14px; line-height: 14px; background-image: none;
+}
+#docsJstree.jstree-default .jstree-ocl {
+  position: relative; width: 14px; height: 14px; background: none;
+}
+#docsJstree.jstree-default .jstree-ocl::before {
+  content: ""; position: absolute; left: 3px; top: 50%; margin-top: -3px;
+  width: 0; height: 0;
+  border-left: 5px solid #8a909b;
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+  transition: transform .15s ease;
+}
+#docsJstree.jstree-default .jstree-open > .jstree-ocl::before { transform: rotate(90deg); }
+#docsJstree.jstree-default .jstree-leaf > .jstree-ocl::before { display: none; }
+
+/* 폴더 아이콘 — 아주 작은 폴더 SVG */
+#docsJstree.jstree-default .jstree-anchor > .jstree-themeicon {
+  background-image: none; width: 13px; height: 10px; line-height: 10px; margin-right: 3px;
+}
 #docsJstree.jstree-default .jstree-anchor > .jstree-themeicon::before {
-  content: ""; display: block; width: 18px; height: 16px; margin: 2px 0 0 0;
+  content: ""; display: block; width: 13px; height: 10px;
   background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 16'><path d='M1 2.6C1 1.7 1.7 1 2.6 1h4.1c.5 0 1 .3 1.3.7L9.2 3h8.2c.9 0 1.6.7 1.6 1.6v8.8c0 .9-.7 1.6-1.6 1.6H2.6C1.7 15 1 14.3 1 13.4V2.6z' fill='%23f2c94c' stroke='%23c19a24'/><path d='M1 5.4h18v8c0 .9-.7 1.6-1.6 1.6H2.6C1.7 15 1 14.3 1 13.4v-8z' fill='%23fbe7a1' stroke='%23c19a24'/></svg>") center/contain no-repeat;
 }
+
 #docsJstree.jstree-default .jstree-hovered { background: #f4f5f6; box-shadow: none; }
 #docsJstree.jstree-default .jstree-clicked { background: #e8f1ff; box-shadow: inset 0 0 0 1px #9dc0f5; color: var(--ink); font-weight: 700; }
 #docsJstree.jstree-default .jstree-search { font-style: normal; background: #fff3b0; color: var(--ink); }
-#docsJstree.jstree-default .jstree-node { min-width: 0; }
-#docsJstree.jstree-default .jstree-anchor { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #docsJstree.jstree-default li.iwjt-hidden > .jstree-anchor { opacity: .55; font-style: italic; }
+
 /* 노드 옆 자료 수 배지 */
-#docsJstree.jstree-default .jstree-anchor > [data-count] { display: inline-block; }
 #docsJstree.jstree-default .jstree-anchor::after {
-  content: attr(data-count); margin-left: 6px; padding: 0 5px; border-radius: 9px;
-  background: #eef0f3; color: var(--muted); font-size: 10.5px; font-weight: 600;
+  content: attr(data-count); margin-left: 5px; padding: 0 4px; border-radius: 8px;
+  background: #eef0f3; color: var(--muted); font-size: 10px; font-weight: 600;
   font-variant-numeric: tabular-nums; vertical-align: 1px;
 }
-#docsJstree.jstree-default .jstree-anchor[data-count="0"]::after { content: "0"; opacity: .55; }
+#docsJstree.jstree-default .jstree-anchor[data-count="0"]::after { opacity: .5; }
+
 .docs-jstree-admin { max-height: 620px; overflow-y: auto; margin-top: 8px;
   border: 1px solid var(--line); border-radius: 4px; background: #fff; }
 .docs-tree .docs-jstree-aside { max-height: calc(100vh - 40px); }
 .docs-tree #docsJstree { max-height: calc(100vh - 190px); overflow-y: auto; }
+
+/* 좁은 화면에서도 트리 20% / 목록 80% 가로 배치 유지 */
 @media (max-width: 900px) {
-  .docs-tree #docsJstree { max-height: 320px; }
-  .docs-jstree-admin { max-height: 340px; }
+  .docs-tree #docsJstree { max-height: calc(100vh - 260px); }
+  .docs-jstree-admin { max-height: 400px; }
 }
