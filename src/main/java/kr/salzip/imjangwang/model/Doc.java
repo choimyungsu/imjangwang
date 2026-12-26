@@ -35,6 +35,11 @@ public class Doc implements Serializable {
     private int sortOrder;
     private boolean deleted;
 
+    /** 노출 옵션 (iw_content 의 is_featured / is_notice / is_main 과 동일한 의미). */
+    private boolean featured;
+    private boolean notice;
+    private boolean main;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -128,6 +133,30 @@ public class Doc implements Serializable {
 
     public void setSortOrder(int sortOrder) {
         this.sortOrder = sortOrder;
+    }
+
+    public boolean isFeatured() {
+        return featured;
+    }
+
+    public void setFeatured(boolean featured) {
+        this.featured = featured;
+    }
+
+    public boolean isNotice() {
+        return notice;
+    }
+
+    public void setNotice(boolean notice) {
+        this.notice = notice;
+    }
+
+    public boolean isMain() {
+        return main;
+    }
+
+    public void setMain(boolean main) {
+        this.main = main;
     }
 
     public boolean isDeleted() {

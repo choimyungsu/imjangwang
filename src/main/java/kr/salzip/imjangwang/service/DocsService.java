@@ -173,6 +173,63 @@ public class DocsService {
         return docDao.findAllList();
     }
 
+    // ------------------------------------------------------------------
+    //  노출 옵션 (메인 노출 · 헤드라인 · 공지)
+    // ------------------------------------------------------------------
+
+    /** 헤드라인으로 지정된 공개 자료 1건 (없으면 null). */
+    public Doc headlineDoc() {
+        return docDao.findHeadlineDoc();
+    }
+
+    /** 공지로 지정된 공개 자료 목록. */
+    public List<Doc> noticeDocs(int limit) {
+        return docDao.findNoticeDocs(limit);
+    }
+
+    /** 메인 노출로 지정된 공개 자료 목록. */
+    public List<Doc> mainDocs(int limit) {
+        return docDao.findMainDocs(limit);
+    }
+
+    /**
+     * 메인 화면 '자료' 영역에 표시할 노출 자료 목록.
+     *
+     * <p>헤드라인 → 공지 → 메인 노출 순으로 앞에 두고, 중복은 제거합니다.
+     * 노출 옵션이 하나도 지정되지 않은 자료는 포함하지 않습니다.</p>
+     */
+    public List<Doc> homeDocs(int limit) {
+        List<Doc> out = new ArrayList<Doc>();
+        addUnique(out, docDao.findHeadlineDoc());
+        addUnique(out, docDao.findNoticeDocs(limit));
+        addUnique(out, docDao.findMainDocs(limit));
+        if (out.size() > limit) {
+            out = new ArrayList<Doc>(out.subList(0, limit));
+        }
+        return out;
+    }
+
+    private void addUnique(List<Doc> out, Doc d) {
+        if (d == null) {
+            return;
+        }
+        for (Doc e : out) {
+            if (e.getDocId() == d.getDocId()) {
+                return;
+            }
+        }
+        out.add(d);
+    }
+
+    private void addUnique(List<Doc> out, List<Doc> docs) {
+        if (docs == null) {
+            return;
+        }
+        for (Doc d : docs) {
+            addUnique(out, d);
+        }
+    }
+
     /** 공개 자료 1건 (없거나 비공개면 null). */
     public Doc findPublished(long id) {
         Doc d = docDao.findByIdWithFolder(id);
@@ -321,6 +378,9 @@ public class DocsService {
         sb.append(",\"viewCount\":").append(d.getViewCount() + 1L);
         sb.append(",\"sourceName\":").append(JsonUtil.quote(d.getSourceName() == null ? "" : d.getSourceName()));
         sb.append(",\"sourceUrl\":").append(JsonUtil.quote(d.getSourceUrl() == null ? "" : d.getSourceUrl()));
+        sb.append(",\"featured\":").append(d.isFeatured());
+        sb.append(",\"notice\":").append(d.isNotice());
+        sb.append(",\"main\":").append(d.isMain());
         sb.append('}');
         return sb.toString();
     }
@@ -370,6 +430,9 @@ public class DocsService {
             sb.append(",\"status\":").append(JsonUtil.quote(d.getStatus() == null ? "" : d.getStatus()));
             sb.append(",\"statusLabel\":").append(JsonUtil.quote(d.getStatusLabel()));
             sb.append(",\"published\":").append(d.isPublished());
+            sb.append(",\"featured\":").append(d.isFeatured());
+            sb.append(",\"notice\":").append(d.isNotice());
+            sb.append(",\"main\":").append(d.isMain());
             sb.append('}');
         }
         sb.append("]}");

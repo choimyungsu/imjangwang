@@ -97,6 +97,9 @@
                   <td class="num">${d.docId}</td>
                   <td class="title-cell">
                     <a href="<c:out value='${ctx}'/>/admin/docs/edit?docId=${d.docId}"><c:out value="${d.title}"/></a>
+                    <c:if test="${d.featured}"><span class="flag on" style="margin-left:6px">헤드라인</span></c:if>
+                    <c:if test="${d.notice}"><span class="flag on">공지</span></c:if>
+                    <c:if test="${d.main}"><span class="flag on">메인</span></c:if>
                     <c:if test="${not empty d.summary}">
                       <div style="font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
                         <c:out value="${d.summary}"/>

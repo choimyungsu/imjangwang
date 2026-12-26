@@ -77,6 +77,32 @@
     </section>
   </c:if>
 
+  <%-- 자료 (노출 옵션: 헤드라인 / 공지 / 메인 노출) — 지정된 공개 자료만 표시 --%>
+  <c:if test="${not empty homeDocs}">
+    <section class="news-strip" id="home-docs">
+      <div class="section-head">
+        <h2>자료</h2>
+        <a class="more" href="<c:out value='${ctx}'/>/archive">자료실 전체 보기 &rsaquo;</a>
+      </div>
+      <ul class="home-doc-list">
+        <c:forEach var="d" items="${homeDocs}">
+          <li class="home-doc-item">
+            <a href="<c:out value='${ctx}'/>/archive?doc=${d.docId}">
+              <c:if test="${d.featured}"><span class="flag on">헤드라인</span></c:if>
+              <c:if test="${d.notice}"><span class="flag on">공지</span></c:if>
+              <c:if test="${d.main}"><span class="flag on">메인</span></c:if>
+              <span class="home-doc-title"><c:out value="${d.title}"/></span>
+              <span class="home-doc-summary"><c:out value="${d.summaryOrBody}"/></span>
+              <span class="home-doc-meta">
+                <c:if test="${not empty d.folderName}"><c:out value="${d.folderName}"/> &middot; </c:if><c:out value="${d.updatedDateText}"/>
+              </span>
+            </a>
+          </li>
+        </c:forEach>
+      </ul>
+    </section>
+  </c:if>
+
   <%-- 분야별 지면 --%>
   <c:forEach var="sec" items="${data.sections}">
     <section class="field-block" id="field-${sec.category.categorySlug}">

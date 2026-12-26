@@ -99,6 +99,9 @@
                     <li class="doc-list-item${docView and doc.docId eq d.docId ? ' is-active' : ''}"
                         data-doc-id="${d.docId}">
                       <a href="<c:out value='${ctx}'/>/archive?doc=${d.docId}" data-doc-link="${d.docId}">
+                        <c:if test="${d.featured}"><span class="flag on">헤드라인</span></c:if>
+                        <c:if test="${d.notice}"><span class="flag on">공지</span></c:if>
+                        <c:if test="${d.main}"><span class="flag on">메인</span></c:if>
                         <span class="doc-list-title"><c:out value="${d.title}"/></span>
                       </a>
                       <p class="doc-list-summary"><c:out value="${d.summary}"/></p>

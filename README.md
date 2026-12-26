@@ -626,3 +626,19 @@ imjangwang/
 - **이전 / 다음**: 목록 DOM(`#docsListBody .doc-list-item[data-doc-id]`)의 순서를 이용해 `syncNav(docId)` 가 이전·다음 링크(`/archive?doc=ID`)를 채웁니다. 클릭하면 `openDoc()` 으로 AJAX 전환(페이지 이동 없음).
 - **넓게 보기(집중 모드)**: `#docViewFocus` 토글 → `#docsLayout.is-focus` (`.docs-layout.is-focus > .docs-tree { display:none }`) 로 **폴더 트리까지 접어** 본문이 화면 전체 폭을 씁니다. `aria-pressed`·버튼 라벨(`↔ 보통 보기`)도 동기화. 목록으로 돌아가면 자동 해제.
 - `?doc=ID` 로 바로 들어와도 같은 읽기 모드(목록 접힘 + 이전/다음)로 열립니다.
+
+### 자료(iw_doc) 노출 옵션 — 메인 노출 / 헤드라인 / 공지 (요청 #37)
+콘텐츠(`iw_content`)에만 있던 노출 옵션 3종을 **자료(iw_doc)에도** 추가했습니다.
+
+- **DB**: `database/13_docs_exposure.sql` — `iw_doc` 에 `is_featured`(헤드라인), `is_notice`(공지), `is_main`(메인 노출) `TINYINT NOT NULL DEFAULT 0` 컬럼과 `idx_doc_exposure` 인덱스 추가. 기본값 0 이므로 기존 자료·기존 동작은 그대로입니다.
+- **모델/DAO**: `Doc` 에 `featured/notice/main` 필드, `DocDao` 의 COLS/LIST_COLS·매퍼·insert/update 에 반영.
+  - 공개 목록 정렬: `is_featured DESC, is_notice DESC, is_main DESC, sort_order ASC, doc_id DESC` (헤드라인 → 공지 → 메인 노출 우선).
+  - 노출 조회용: `findHeadlineDoc()`, `findNoticeDocs(limit)`, `findMainDocs(limit)` — 공개(PUBLISHED)·미삭제 자료만.
+- **서비스**: `DocsService.headlineDoc()` / `noticeDocs(limit)` / `mainDocs(limit)` / `homeDocs(limit)` (헤드라인 → 공지 → 메인 노출 순, 중복 제거).
+- **관리자 화면**
+  - `/admin/docs/new`·`/admin/docs/edit` — "기본 정보" 패널에 **노출 옵션** 체크박스(메인 노출 `isMain` / 헤드라인 `isFeatured` / 공지 `isNotice`) 추가. 파라미터 이름은 콘텐츠 화면과 동일합니다.
+  - `/admin/docs` 목록 제목 옆에 `헤드라인` · `공지` · `메인` 배지 표시.
+  - `AdminDocsServlet.saveDoc` 에서 `bool(req,"isMain"/"isFeatured"/"isNotice")` 를 읽어 저장합니다.
+- **공개 화면**
+  - 메인(`/home`)에 **자료 영역**(`#home-docs`) 추가 — 노출 옵션이 하나라도 지정된 공개 자료만 최대 6건 표시(배지 + 제목 + 요약 + 폴더·수정일). 지정된 자료가 없으면 이 영역은 나타나지 않아 기존 메인 디자인은 그대로입니다.
+  - `/archive` 목록(`docs/index.jsp`·`docs-jstree.js`)에도 같은 배지를 표시하고, JSON(`/api/docs/list`, `/api/docs/doc`)에 `featured`/`notice`/`main` 필드를 포함했습니다.

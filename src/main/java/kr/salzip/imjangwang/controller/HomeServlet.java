@@ -1,6 +1,7 @@
 package kr.salzip.imjangwang.controller;
 
 import kr.salzip.imjangwang.service.ContentService;
+import kr.salzip.imjangwang.service.DocsService;
 import kr.salzip.imjangwang.util.AppConfig;
 
 import javax.servlet.ServletException;
@@ -20,6 +21,7 @@ public class HomeServlet extends BaseServlet {
     private static final long serialVersionUID = 1L;
 
     private final ContentService contentService = new ContentService();
+    private final DocsService docsService = new DocsService();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp)
@@ -35,6 +37,8 @@ public class HomeServlet extends BaseServlet {
 
         req.setAttribute("pageTitle", null); // 메인은 기본 타이틀
         req.setAttribute("data", contentService.homeData(headlineCount, newsCount));
+        // 자료(iw_doc) 노출 옵션 — 헤드라인 / 공지 / 메인 노출로 지정된 공개 자료만
+        req.setAttribute("homeDocs", docsService.homeDocs(6));
         render(req, resp, "home/index");
     }
 }

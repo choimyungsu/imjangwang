@@ -88,6 +88,15 @@
           </select>
         </div>
         <div class="form-row">
+          <label class="lbl">노출 옵션</label>
+          <div class="check-row">
+            <label><input type="checkbox" name="isMain" value="1" ${doc.main ? 'checked' : ''}> 메인 노출</label>
+            <label><input type="checkbox" name="isFeatured" value="1" ${doc.featured ? 'checked' : ''}> 헤드라인</label>
+            <label><input type="checkbox" name="isNotice" value="1" ${doc.notice ? 'checked' : ''}> 공지</label>
+          </div>
+          <div class="help">공개(PUBLISHED) 상태인 자료만 메인 화면에 노출됩니다. 공지·헤드라인은 메인 '자료' 영역의 상단에 우선 표시됩니다.</div>
+        </div>
+        <div class="form-row">
           <label class="lbl" for="sourceName">출처</label>
           <input class="input" type="text" id="sourceName" name="sourceName" maxlength="150"
                  value="<c:out value='${doc.sourceName}'/>" placeholder="예) 인천광역시 도시계획과">

@@ -15,14 +15,22 @@ public class DocDao {
 
     private static final String COLS =
             "d.doc_id, d.folder_id, d.title, d.summary, d.html_body, d.status, "
+            + "d.is_featured, d.is_notice, d.is_main, "
             + "d.source_name, d.source_url, d.author_id, d.view_count, d.sort_order, d.is_deleted, "
             + "d.created_at, d.updated_at";
 
     /** 목록용 — 본문 제외 (LONGTEXT 를 목록에서 읽지 않습니다). */
     private static final String LIST_COLS =
-            "d.doc_id, d.folder_id, d.title, d.summary, d.status, d.source_name, d.source_url, "
+            "d.doc_id, d.folder_id, d.title, d.summary, d.status, "
+            + "d.is_featured, d.is_notice, d.is_main, "
+            + "d.source_name, d.source_url, "
             + "d.author_id, d.view_count, d.sort_order, d.is_deleted, d.created_at, d.updated_at, "
             + "f.folder_name";
+
+    /** 공개 자료 정렬 — 헤드라인 → 공지 → 메인 노출 → 정렬 순서 → 최신. */
+    private static final String PUBLISHED_ORDER =
+            " ORDER BY d.is_featured DESC, d.is_notice DESC, d.is_main DESC, "
+            + "d.sort_order ASC, d.doc_id DESC";
 
     private static final Db.RowMapper<Doc> MAPPER = new Db.RowMapper<Doc>() {
         @Override
@@ -35,6 +43,9 @@ public class DocDao {
             d.setSummary(rs.getString("summary"));
             d.setHtmlBody(rs.getString("html_body"));
             d.setStatus(rs.getString("status"));
+            d.setFeatured(rs.getInt("is_featured") == 1);
+            d.setNotice(rs.getInt("is_notice") == 1);
+            d.setMain(rs.getInt("is_main") == 1);
             d.setSourceName(rs.getString("source_name"));
             d.setSourceUrl(rs.getString("source_url"));
             d.setAuthorId(rs.getLong("author_id"));
@@ -57,6 +68,9 @@ public class DocDao {
             d.setTitle(rs.getString("title"));
             d.setSummary(rs.getString("summary"));
             d.setStatus(rs.getString("status"));
+            d.setFeatured(rs.getInt("is_featured") == 1);
+            d.setNotice(rs.getInt("is_notice") == 1);
+            d.setMain(rs.getInt("is_main") == 1);
             d.setSourceName(rs.getString("source_name"));
             d.setSourceUrl(rs.getString("source_url"));
             d.setAuthorId(rs.getLong("author_id"));
@@ -84,7 +98,7 @@ public class DocDao {
         String sql = "SELECT " + LIST_COLS + " FROM iw_doc d "
                 + "LEFT JOIN iw_doc_folder f ON f.folder_id = d.folder_id "
                 + "WHERE d.is_deleted = 0 AND d.status = 'PUBLISHED' "
-                + "ORDER BY d.sort_order ASC, d.doc_id DESC";
+                + PUBLISHED_ORDER;
         return Db.query(sql, LIST_MAPPER);
     }
 
@@ -106,7 +120,7 @@ public class DocDao {
                 + "LEFT JOIN iw_doc_folder f ON f.folder_id = d.folder_id "
                 + "WHERE d.is_deleted = 0 AND d.status = 'PUBLISHED' "
                 + "AND d.folder_id IN (" + in + ") "
-                + "ORDER BY d.sort_order ASC, d.doc_id DESC";
+                + PUBLISHED_ORDER;
         return Db.query(sql, LIST_MAPPER, params.toArray());
     }
 
@@ -139,16 +153,24 @@ public class DocDao {
 
     public long insert(Doc d) {
         String sql = "INSERT INTO iw_doc (folder_id, title, summary, html_body, status, "
-                + "source_name, source_url, author_id, sort_order) VALUES (?,?,?,?,?,?,?,?,?)";
+                + "is_featured, is_notice, is_main, source_name, source_url, author_id, sort_order) "
+                + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)";
         return Db.insert(sql, d.getFolderId(), d.getTitle(), d.getSummary(), d.getHtmlBody(),
-                d.getStatus(), d.getSourceName(), d.getSourceUrl(), d.getAuthorId(), d.getSortOrder());
+                d.getStatus(), flag(d.isFeatured()), flag(d.isNotice()), flag(d.isMain()),
+                d.getSourceName(), d.getSourceUrl(), d.getAuthorId(), d.getSortOrder());
     }
 
     public void update(Doc d) {
         String sql = "UPDATE iw_doc SET folder_id=?, title=?, summary=?, html_body=?, status=?, "
+                + "is_featured=?, is_notice=?, is_main=?, "
                 + "source_name=?, source_url=?, sort_order=? WHERE doc_id=?";
         Db.update(sql, d.getFolderId(), d.getTitle(), d.getSummary(), d.getHtmlBody(),
-                d.getStatus(), d.getSourceName(), d.getSourceUrl(), d.getSortOrder(), d.getDocId());
+                d.getStatus(), flag(d.isFeatured()), flag(d.isNotice()), flag(d.isMain()),
+                d.getSourceName(), d.getSourceUrl(), d.getSortOrder(), d.getDocId());
+    }
+
+    private static int flag(boolean b) {
+        return b ? 1 : 0;
     }
 
     public void softDelete(long id) {
@@ -157,6 +179,37 @@ public class DocDao {
 
     public void increaseView(long id) {
         Db.update("UPDATE iw_doc SET view_count = view_count + 1 WHERE doc_id = ?", id);
+    }
+
+    // ------------------------------------------------------------------
+    //  노출 옵션 조회 (메인 화면용) — 공개(PUBLISHED) 자료만
+    // ------------------------------------------------------------------
+
+    /** 메인 헤드라인 자료 1건 (is_featured 우선, 없으면 null). */
+    public Doc findHeadlineDoc() {
+        String sql = "SELECT " + LIST_COLS + " FROM iw_doc d "
+                + "LEFT JOIN iw_doc_folder f ON f.folder_id = d.folder_id "
+                + "WHERE d.is_deleted = 0 AND d.status = 'PUBLISHED' AND d.is_featured = 1 "
+                + "ORDER BY d.sort_order ASC, d.doc_id DESC LIMIT 1";
+        return Db.queryOne(sql, LIST_MAPPER);
+    }
+
+    /** 공지로 지정된 공개 자료 목록. */
+    public List<Doc> findNoticeDocs(int limit) {
+        String sql = "SELECT " + LIST_COLS + " FROM iw_doc d "
+                + "LEFT JOIN iw_doc_folder f ON f.folder_id = d.folder_id "
+                + "WHERE d.is_deleted = 0 AND d.status = 'PUBLISHED' AND d.is_notice = 1 "
+                + "ORDER BY d.sort_order ASC, d.doc_id DESC LIMIT ?";
+        return Db.query(sql, LIST_MAPPER, limit);
+    }
+
+    /** 메인 노출로 지정된 공개 자료 목록 (지정된 것만 — 최신 자료로 채우지 않음). */
+    public List<Doc> findMainDocs(int limit) {
+        String sql = "SELECT " + LIST_COLS + " FROM iw_doc d "
+                + "LEFT JOIN iw_doc_folder f ON f.folder_id = d.folder_id "
+                + "WHERE d.is_deleted = 0 AND d.status = 'PUBLISHED' AND d.is_main = 1 "
+                + "ORDER BY d.is_featured DESC, d.is_notice DESC, d.sort_order ASC, d.doc_id DESC LIMIT ?";
+        return Db.query(sql, LIST_MAPPER, limit);
     }
 
     public int countAll() {

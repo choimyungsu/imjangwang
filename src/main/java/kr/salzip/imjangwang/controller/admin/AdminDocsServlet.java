@@ -208,6 +208,10 @@ public class AdminDocsServlet extends AdminBaseServlet {
         form.setSourceName(str(req, "sourceName"));
         form.setSourceUrl(str(req, "sourceUrl"));
         form.setSortOrder(intVal(req, "sortOrder", 0));
+        // 노출 옵션 (콘텐츠와 동일한 이름의 파라미터)
+        form.setMain(bool(req, "isMain"));
+        form.setFeatured(bool(req, "isFeatured"));
+        form.setNotice(bool(req, "isNotice"));
         form.setAuthorId(adminId(req));
         long folderId = longVal(req, "folderId", 0L);
         form.setFolderId(folderId > 0L ? Long.valueOf(folderId) : null);

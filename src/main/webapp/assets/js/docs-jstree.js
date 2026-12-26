@@ -49,6 +49,12 @@
         return n;
     }
 
+    function flagBadge(label) {
+        var f = newNode('span', 'flag on');
+        f.textContent = label;
+        return f;
+    }
+
     function emptyState(title, text) {
         var box = newNode('div', 'empty-state');
         var strong = newNode('strong');
@@ -94,6 +100,9 @@
             var a = newNode('a');
             a.href = '/archive?doc=' + encodeURIComponent(d.docId);
             a.setAttribute('data-doc-link', String(d.docId));
+            if (d.featured) { a.appendChild(flagBadge('헤드라인')); }
+            if (d.notice) { a.appendChild(flagBadge('공지')); }
+            if (d.main) { a.appendChild(flagBadge('메인')); }
             var span = newNode('span', 'doc-list-title');
             span.textContent = d.title || '(제목 없음)';
             a.appendChild(span);
