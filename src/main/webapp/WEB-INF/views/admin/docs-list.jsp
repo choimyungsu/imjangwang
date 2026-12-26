@@ -15,7 +15,7 @@
 
 <div class="docs-admin-grid">
 
-  <%-- ===== 좌측: 폴더 트리 (관리자 CRUD) ===== --%>
+  <%-- ===== 좌측: 폴더 트리 (관리자 CRUD · jsTree) ===== --%>
   <section class="panel docs-admin-panel">
     <div class="panel-head">
       <h2>자료 폴더 (트리)</h2>
@@ -23,52 +23,41 @@
     </div>
     <div class="panel-body">
 
-      <div class="iwtree iwtree-admin" id="docsAdminTree"
+      <%-- 툴바: 추가 · 수정 · 삭제 · 모두 펼침 · 모두 접힘 · 검색 --%>
+      <div class="iwtree-toolbar">
+        <button type="button" class="iwt-btn iwt-add" data-act="add" title="폴더 추가 (선택한 폴더가 있으면 그 하위 폴더로 추가)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <span class="sr-only">폴더 추가</span>
+        </button>
+        <button type="button" class="iwt-btn iwt-edit" data-act="edit" disabled title="선택한 폴더 수정">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 2.3l2.5 2.5-7.6 7.6-3.1.6.6-3.1 7.6-7.6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          <span class="sr-only">폴더 수정</span>
+        </button>
+        <button type="button" class="iwt-btn iwt-del" data-act="delete" disabled title="선택한 폴더 삭제 (하위 포함)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.2 2.5h3.6M4.2 4.5l.6 8.2c.05.7.6 1.3 1.3 1.3h3.8c.7 0 1.25-.6 1.3-1.3l.6-8.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="sr-only">폴더 삭제</span>
+        </button>
+        <button type="button" class="iwt-btn iwt-exp" data-act="expandall" title="모두 펼치기">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h5v5h-5zM8.5 8.5h5v5h-5zM10 4.5l2.5 2.5M6 11.5L3.5 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          <span class="sr-only">모두 펼치기</span>
+        </button>
+        <button type="button" class="iwt-btn iwt-col" data-act="collapseall" title="모두 접기">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h5v5h-5zM8.5 8.5h5v5h-5zM12.5 4.5L10 6.5M3.5 11.5L6 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          <span class="sr-only">모두 접기</span>
+        </button>
+        <input type="search" class="iwt-search" data-role="tree-search" placeholder="폴더 검색" aria-label="폴더 검색">
+      </div>
+
+      <%-- jsTree 컨테이너 (docs-jstree.js 가 초기화) --%>
+      <div class="docs-jstree-admin" id="docsJstree"
            data-mode="admin"
            data-folder-url="<c:out value='${ctx}'/>/admin/docs/folder"
            data-delete-url="<c:out value='${ctx}'/>/admin/docs/folder/delete"
            data-csrf="<c:out value='${csrfToken}'/>"
-           data-empty-text="폴더가 없습니다. [+ 폴더] 로 첫 폴더를 만들어 보세요.">
+           data-empty-text="폴더가 없습니다. [+ 폴더] 로 첫 폴더를 만들어 보세요."
+           aria-label="자료 폴더 트리"></div>
 
-        <%-- 툴바: 추가 · 수정 · 삭제 · 모두 펼침 · 모두 접힘 · 검색 --%>
-        <div class="iwtree-toolbar">
-          <button type="button" class="iwt-btn iwt-add" data-act="add" title="폴더 추가 (선택한 폴더가 있으면 그 하위 폴더로 추가)">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-            <span class="sr-only">폴더 추가</span>
-          </button>
-          <button type="button" class="iwt-btn iwt-edit" data-act="edit" disabled title="선택한 폴더 수정">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 2.3l2.5 2.5-7.6 7.6-3.1.6.6-3.1 7.6-7.6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-            <span class="sr-only">폴더 수정</span>
-          </button>
-          <button type="button" class="iwt-btn iwt-del" data-act="delete" disabled title="선택한 폴더 삭제 (하위 포함)">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.2 2.5h3.6M4.2 4.5l.6 8.2c.05.7.6 1.3 1.3 1.3h3.8c.7 0 1.25-.6 1.3-1.3l.6-8.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span class="sr-only">폴더 삭제</span>
-          </button>
-          <button type="button" class="iwt-btn iwt-exp" data-act="expandall" title="모두 펼치기">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h5v5h-5zM8.5 8.5h5v5h-5zM10 4.5l2.5 2.5M6 11.5L3.5 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-            <span class="sr-only">모두 펼치기</span>
-          </button>
-          <button type="button" class="iwt-btn iwt-col" data-act="collapseall" title="모두 접기">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h5v5h-5zM8.5 8.5h5v5h-5zM12.5 4.5L10 6.5M3.5 11.5L6 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-            <span class="sr-only">모두 접기</span>
-          </button>
-          <input type="search" class="iwt-search" placeholder="폴더 검색" aria-label="폴더 검색">
-        </div>
-
-        <div class="iwtree-body"></div>
-
-        <%-- 평면 데이터 — docs-tree.js 가 중첩 트리로 그립니다 --%>
-        <ul class="iwtree-src" hidden>
-          <c:forEach var="f" items="${flatFolders}">
-            <li data-id="${f.folderId}" data-parent="${empty f.parentId ? 0 : f.parentId}"
-                data-name="<c:out value='${f.folderName}'/>"
-                data-desc="<c:out value='${f.description}'/>"
-                data-count="${f.totalDocCount}"
-                data-active="${f.active ? 1 : 0}"
-                data-current="0"></li>
-          </c:forEach>
-        </ul>
-      </div>
+      <script type="application/json" id="docsTreeData">${docsTreeJson}</script>
     </div>
   </section>
 
@@ -142,7 +131,5 @@
     </div>
   </section>
 </div>
-
-<script src="<c:out value='${ctx}'/>/assets/js/docs-tree.js"></script>
 
 <%@ include file="/WEB-INF/views/admin/layout-foot.jsp" %>

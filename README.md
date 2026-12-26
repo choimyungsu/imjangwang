@@ -590,3 +590,12 @@ imjangwang/
 
 - 썸네일 19종은 `tools/make_thumbnails.py` 로 생성한 자체 제작 SVG (외부 스톡 이미지 미사용)
 - 콘텐츠 본문의 예시 데이터는 개발용 시드이며 실제 운영 시 교체 필요
+
+### 폴더 트리 — jsTree 로 전환 (요청 #32)
+- 좌측 폴더 트리를 **jsTree 3.3.16** (jQuery 3.7.1) 로 렌더합니다. CSP(`script-src 'self'`) 때문에 CDN 이 막히므로 **로컬 벤더링**했습니다:
+  - `assets/vendor/jquery-3.7.1.min.js`, `assets/vendor/jstree/jstree.min.js`, `assets/vendor/jstree/themes/default/style.min.css` (+ `32px.png`, `40px.png`, `throbber.gif`)
+  - 두 레이아웃(`common/header.jsp`, `admin/layout-head.jsp`)에서 `${not empty docsTreeJson}` 일 때만 로드합니다.
+- **JSON API** (`DocsApiServlet`): `GET /api/docs/tree?mode=public|admin` (jsTree 중첩 노드: `id, text, state, a_attr[data-count,title], children`), `GET /api/docs/list?mode=public|admin&folder={id}`. `mode=admin` 은 관리자 세션(`loginAdmin`) 필수(없으면 403 JSON).
+- **공개 화면(/archive)**: 노드를 선택하면 오른쪽 `#docsListBody` 를 AJAX 로 다시 그립니다(폴더명·건수·설명·`.doc-list`). `history.pushState` 로 `?folder=ID` 동기화, `popstate` 처리. 자료 1건 보기(`?doc=`)와 iframe 본문은 그대로.
+- **관리자 화면(/admin/docs)**: 노드 선택 시 `tr[data-doc-folder]` 행을 하위 폴더 포함으로 필터(기존 툴바 추가·수정·삭제·펼침·접힘 연동), 검색은 jsTree search 플러그인(`show_only_matches`).
+- `#docsJstree` 컨테이너 집합 JS: `assets/js/docs-jstree.js` (CSP 때문에 jsTree `worker:false`, iframe 높이 자동 맞춤 포함). `assets/js/docs-tree.js`(이전 `.iwtree` 컴포넌트)는 더 이상 페이지에서 로드하지 않습니다.

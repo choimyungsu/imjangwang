@@ -81,6 +81,7 @@ public class DocsServlet extends BaseServlet {
             req.setAttribute("crumbs", crumbs);
             req.setAttribute("tree", tree);
             req.setAttribute("flattenTree", flat);
+            req.setAttribute("docsTreeJson", docsService.treeJson(false));
             req.setAttribute("totalDocs", docsService.countPublished());
             render(req, resp, "docs/index");
             return;
@@ -97,6 +98,7 @@ public class DocsServlet extends BaseServlet {
         req.setAttribute("pageDescription", "임장왕 자료실 — 개발 관련 문서·지침·자료를 폴더별로 정리한 아카이브.");
         req.setAttribute("tree", tree);
         req.setAttribute("flattenTree", flat);
+        req.setAttribute("docsTreeJson", docsService.treeJson(false));
         req.setAttribute("currentFolder", folder);
         req.setAttribute("docs", docs);
         req.setAttribute("totalDocs", docsService.countPublished());

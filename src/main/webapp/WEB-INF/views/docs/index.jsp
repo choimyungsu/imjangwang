@@ -40,12 +40,8 @@
 
   <div class="docs-layout">
 
-    <%-- ===== 좌측: 폴더 트리 (약 20%) ===== --%>
-    <aside class="docs-tree iwtree" id="docsTree"
-           data-mode="public"
-           data-folder-link="<c:out value='${ctx}'/>/archive?folder="
-           data-empty-text="등록된 폴더가 없습니다."
-           aria-label="자료 폴더 트리">
+    <%-- ===== 좌측: 폴더 트리 (약 20%) — jsTree ===== --%>
+    <aside class="docs-tree docs-jstree-aside" aria-label="자료 폴더 트리">
       <div class="docs-tree-head">
         <h2>폴더</h2>
         <c:if test="${not empty loginAdmin}">
@@ -54,25 +50,20 @@
       </div>
 
       <div class="iwtree-toolbar iwtree-toolbar-plain">
-        <input type="search" class="iwt-search" placeholder="폴더 검색" aria-label="폴더 검색">
+        <input type="search" class="iwt-search" data-role="tree-search" placeholder="폴더 검색" aria-label="폴더 검색">
       </div>
 
-      <a class="docs-tree-all-link ${empty currentFolder and not docView ? 'is-current' : ''}"
-         href="<c:out value='${ctx}'/>/archive">전체 자료 <span class="n">${totalDocs}</span></a>
+      <%-- jsTree 가 이 안에 폴더 트리를 그립니다 (docs-jstree.js). --%>
+      <div id="docsJstree"
+           data-mode="public"
+           data-list-url="<c:out value='${ctx}'/>/api/docs/list"
+           data-base-url="<c:out value='${ctx}'/>/archive"
+           data-current-folder="${empty currentFolder ? 0 : currentFolder.folderId}"
+           data-empty-text="등록된 폴더가 없습니다."
+           aria-label="자료 폴더 트리"></div>
 
-      <%-- 폴더 데이터(평면) — docs-tree.js 가 중첩 트리로 그립니다. --%>
-      <ul class="iwtree-src" hidden>
-        <c:forEach var="f" items="${flattenTree}">
-          <li data-id="${f.folderId}" data-parent="${empty f.parentId ? 0 : f.parentId}"
-              data-name="<c:out value='${f.folderName}'/>"
-              data-desc="<c:out value='${f.description}'/>"
-              data-count="${f.totalDocCount}"
-              data-active="${f.active ? 1 : 0}"
-              data-current="${(not empty currentFolder and currentFolder.folderId eq f.folderId) ? 1 : 0}"></li>
-        </c:forEach>
-      </ul>
-
-      <div class="iwtree-body"></div>
+      <%-- jsTree 데이터(중첩 JSON) — JsonUtil 이 < > & 를 이스케이프해 출력합니다. --%>
+      <script type="application/json" id="docsTreeData">${docsTreeJson}</script>
     </aside>
 
     <%-- ===== 우측: 자료 본문 (약 80%) ===== --%>
@@ -131,54 +122,55 @@
           </article>
         </c:when>
 
-        <%-- ---------- 자료 목록 ---------- --%>
+        <%-- ---------- 자료 목록 (jsTree 노드 선택 시 이 영역만 갱신) ---------- --%>
         <c:otherwise>
-          <div class="section-head">
-            <h2>
-              <c:choose>
-                <c:when test="${not empty currentFolder}"><c:out value="${currentFolder.folderName}"/></c:when>
-                <c:otherwise>전체 자료</c:otherwise>
-              </c:choose>
-            </h2>
-            <span class="more">${fn:length(docs)}건</span>
-          </div>
-          <c:if test="${not empty currentFolder and not empty currentFolder.description}">
-            <p class="doc-folder-desc"><c:out value="${currentFolder.description}"/></p>
-          </c:if>
+          <div class="docs-list-pane" id="docsListPane"
+               data-folder="${empty currentFolder ? 0 : currentFolder.folderId}">
+            <div class="section-head">
+              <h2 id="docsListTitle">
+                <c:choose>
+                  <c:when test="${not empty currentFolder}"><c:out value="${currentFolder.folderName}"/></c:when>
+                  <c:otherwise>전체 자료</c:otherwise>
+                </c:choose>
+              </h2>
+              <span class="more" id="docsListCount">${fn:length(docs)}건</span>
+            </div>
+            <p class="doc-folder-desc" id="docsListDesc"<c:if test="${empty currentFolder or empty currentFolder.description}"> hidden</c:if>><c:out value="${currentFolder.description}"/></p>
 
-          <c:choose>
-            <c:when test="${empty docs}">
-              <div class="empty-state">
-                <strong>표시할 자료가 없습니다</strong>
-                <p>관리자가 자료를 올리면 이곳에 표시됩니다.</p>
-              </div>
-            </c:when>
-            <c:otherwise>
-              <ul class="doc-list">
-                <c:forEach var="d" items="${docs}">
-                  <li class="doc-list-item">
-                    <a href="<c:out value='${ctx}'/>/archive?doc=${d.docId}">
-                      <span class="doc-list-title"><c:out value="${d.title}"/></span>
-                    </a>
-                    <p class="doc-list-summary"><c:out value="${d.summary}"/></p>
-                    <div class="doc-list-meta">
-                      <c:if test="${not empty d.folderName}">
-                        <span class="doc-folder-chip"><c:out value="${d.folderName}"/></span>
-                      </c:if>
-                      <span><c:out value="${d.updatedText}"/></span>
-                      <span>조회 <c:out value="${d.viewCount}"/></span>
-                    </div>
-                  </li>
-                </c:forEach>
-              </ul>
-            </c:otherwise>
-          </c:choose>
+            <div id="docsListBody">
+              <c:choose>
+                <c:when test="${empty docs}">
+                  <div class="empty-state">
+                    <strong>표시할 자료가 없습니다</strong>
+                    <p>관리자가 자료를 올리면 이곳에 표시됩니다.</p>
+                  </div>
+                </c:when>
+                <c:otherwise>
+                  <ul class="doc-list">
+                    <c:forEach var="d" items="${docs}">
+                      <li class="doc-list-item">
+                        <a href="<c:out value='${ctx}'/>/archive?doc=${d.docId}">
+                          <span class="doc-list-title"><c:out value="${d.title}"/></span>
+                        </a>
+                        <p class="doc-list-summary"><c:out value="${d.summary}"/></p>
+                        <div class="doc-list-meta">
+                          <c:if test="${not empty d.folderName}">
+                            <span class="doc-folder-chip"><c:out value="${d.folderName}"/></span>
+                          </c:if>
+                          <span><c:out value="${d.updatedText}"/></span>
+                          <span>조회 <c:out value="${d.viewCount}"/></span>
+                        </div>
+                      </li>
+                    </c:forEach>
+                  </ul>
+                </c:otherwise>
+              </c:choose>
+            </div>
+          </div>
         </c:otherwise>
       </c:choose>
     </section>
   </div>
 </div>
-
-<script src="<c:out value='${ctx}'/>/assets/js/docs-tree.js"></script>
 
 <%@ include file="/WEB-INF/views/common/footer.jsp" %>

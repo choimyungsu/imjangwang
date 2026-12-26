@@ -4,6 +4,8 @@ import kr.salzip.imjangwang.dao.DocDao;
 import kr.salzip.imjangwang.dao.DocFolderDao;
 import kr.salzip.imjangwang.model.Doc;
 import kr.salzip.imjangwang.model.DocFolder;
+import kr.salzip.imjangwang.util.JsonUtil;
+import kr.salzip.imjangwang.util.WebUtil;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -221,5 +223,129 @@ public class DocsService {
 
     public int countPublished() {
         return docDao.countPublished();
+    }
+
+    /** 관리자용 — 특정 폴더(하위 포함)의 자료 목록 (상태 무관). */
+    public List<Doc> adminDocsInFolder(long folderId) {
+        List<Long> ids = folderSubtreeIds(folderId);
+        List<Doc> out = new ArrayList<Doc>();
+        for (Doc d : docDao.findAllList()) {
+            if (d.getFolderId() != null && ids.contains(d.getFolderId())) {
+                out.add(d);
+            }
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------
+    //  JSON (jsTree / 자료 목록 패널용)
+    // ------------------------------------------------------------------
+
+    /**
+     * jsTree 에 넘길 폴더 트리 JSON (중첩 배열).
+     *
+     * <p>맨 앞에 "전체 자료" 가상 루트(id="0")를 두고 그 아래에 폴더 트리를 붙입니다.
+     * 각 노드는 {@code id, text, state, a_attr, data, children} 형태입니다.</p>
+     */
+    public String treeJson(boolean admin) {
+        List<DocFolder> roots = admin ? adminTree() : publicTree();
+        int total = admin ? countAll() : countPublished();
+
+        StringBuilder sb = new StringBuilder(512);
+        sb.append("[{");
+        sb.append("\"id\":\"0\"");
+        sb.append(",\"text\":").append(JsonUtil.quote("전체 자료"));
+        sb.append(",\"state\":{\"opened\":true}");
+        sb.append(",\"a_attr\":{\"data-count\":")
+                .append(JsonUtil.quote(String.valueOf(total))).append('}');
+        sb.append(",\"children\":[");
+        for (int i = 0; i < roots.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            appendFolderNode(sb, roots.get(i), admin);
+        }
+        sb.append("]}]");
+        return sb.toString();
+    }
+
+    private void appendFolderNode(StringBuilder sb, DocFolder f, boolean admin) {
+        sb.append('{');
+        sb.append("\"id\":").append(JsonUtil.quote(String.valueOf(f.getFolderId())));
+        String text = f.getFolderName() == null ? "" : f.getFolderName();
+        if (!f.isActive()) {
+            text = text + " (숨김)";
+        }
+        sb.append(",\"text\":").append(JsonUtil.quote(text));
+        sb.append(",\"state\":{\"opened\":true}");
+        sb.append(",\"a_attr\":{");
+        sb.append("\"data-count\":").append(JsonUtil.quote(String.valueOf(f.getTotalDocCount())));
+        if (f.getDescription() != null && !f.getDescription().trim().isEmpty()) {
+            sb.append(",\"title\":").append(JsonUtil.quote(f.getDescription().trim()));
+        }
+        sb.append('}');
+        if (!f.isActive()) {
+            sb.append(",\"li_attr\":{\"class\":\"iwjt-hidden\"}");
+        }
+        sb.append(",\"children\":[");
+        List<DocFolder> kids = f.getChildren();
+        for (int i = 0; i < kids.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            appendFolderNode(sb, kids.get(i), admin);
+        }
+        sb.append("]}");
+    }
+
+    /**
+     * 자료 목록 패널 JSON — 특정 폴더(하위 포함)의 자료 목록.
+     * folderId 0 이면 전체. admin=true 면 공개 여부와 무관하게 전체 자료.
+     */
+    public String docsJson(long folderId, boolean admin) {
+        DocFolder folder = null;
+        if (folderId > 0L) {
+            folder = folderDao.findById(folderId);
+            if (!admin && folder != null && !folder.isActive()) {
+                folder = null;
+            }
+        }
+        List<Doc> docs;
+        if (folder == null) {
+            docs = admin ? docDao.findAllList() : docDao.findPublishedList();
+        } else {
+            docs = admin ? adminDocsInFolder(folder.getFolderId())
+                    : docDao.findPublishedByFolders(folderSubtreeIds(folder.getFolderId()));
+        }
+
+        StringBuilder sb = new StringBuilder(512);
+        sb.append("{\"folderId\":").append(folder == null ? 0L : folder.getFolderId());
+        sb.append(",\"folderName\":")
+                .append(JsonUtil.quote(folder == null ? "전체 자료" : folder.getFolderName()));
+        sb.append(",\"folderDesc\":")
+                .append(JsonUtil.quote(folder == null || folder.getDescription() == null
+                        ? "" : folder.getDescription()));
+        sb.append(",\"total\":").append(docs.size());
+        sb.append(",\"docs\":[");
+        for (int i = 0; i < docs.size(); i++) {
+            Doc d = docs.get(i);
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append('{');
+            sb.append("\"docId\":").append(d.getDocId());
+            sb.append(",\"title\":").append(JsonUtil.quote(d.getTitle()));
+            sb.append(",\"summary\":").append(JsonUtil.quote(d.getSummaryOrBody()));
+            sb.append(",\"folderId\":").append(d.getFolderId() == null ? 0L : d.getFolderId());
+            sb.append(",\"folderName\":").append(JsonUtil.quote(d.getFolderName() == null ? "" : d.getFolderName()));
+            sb.append(",\"updatedText\":").append(JsonUtil.quote(d.getUpdatedText()));
+            sb.append(",\"viewCount\":").append(d.getViewCount());
+            sb.append(",\"status\":").append(JsonUtil.quote(d.getStatus() == null ? "" : d.getStatus()));
+            sb.append(",\"statusLabel\":").append(JsonUtil.quote(d.getStatusLabel()));
+            sb.append(",\"published\":").append(d.isPublished());
+            sb.append('}');
+        }
+        sb.append("]}");
+        return sb.toString();
     }
 }

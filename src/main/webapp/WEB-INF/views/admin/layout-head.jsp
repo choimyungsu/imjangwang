@@ -16,6 +16,13 @@
 <link rel="apple-touch-icon" sizes="180x180" href="<c:out value='${ctx}'/>/assets/icons/favicon-180.png">
 <meta name="theme-color" content="#b3121b">
 <link rel="stylesheet" href="<c:out value='${ctx}'/>/assets/css/style.css">
+<%-- 자료 폴더 트리(jsTree) — 이 화면에서만 로드 --%>
+<c:if test="${not empty docsTreeJson}">
+<link rel="stylesheet" href="<c:out value='${ctx}'/>/assets/vendor/jstree/themes/default/style.min.css">
+<script src="<c:out value='${ctx}'/>/assets/vendor/jquery-3.7.1.min.js"></script>
+<script src="<c:out value='${ctx}'/>/assets/vendor/jstree/jstree.min.js"></script>
+<script src="<c:out value='${ctx}'/>/assets/js/docs-jstree.js"></script>
+</c:if>
 </head>
 <body class="admin-body">
 <div class="admin-shell">

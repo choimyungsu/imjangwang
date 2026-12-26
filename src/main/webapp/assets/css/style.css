@@ -1232,3 +1232,36 @@ a.iwt-label:hover { color: var(--accent); }
     .iwt-search { flex: 1 1 120px; }
     .docs-tree .iwtree-body { max-height: 320px; }
 }
+
+/* ============================== 자료 폴더 트리 (jsTree) ============================== */
+.docs-jstree-aside #docsJstree,
+.docs-jstree-admin { padding: 8px 10px 12px 6px; font-size: 13.5px; }
+#docsJstree.jstree-default .jstree-anchor { height: auto; line-height: 1.5; padding: 5px 6px 5px 2px; border-radius: 3px; }
+#docsJstree.jstree-default .jstree-icon:empty { width: 20px; height: 20px; line-height: 20px; }
+#docsJstree.jstree-default .jstree-anchor > .jstree-themeicon { background-image: none; width: 18px; height: 18px; margin-right: 4px; }
+#docsJstree.jstree-default .jstree-anchor > .jstree-themeicon::before {
+  content: ""; display: block; width: 18px; height: 16px; margin: 2px 0 0 0;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 16'><path d='M1 2.6C1 1.7 1.7 1 2.6 1h4.1c.5 0 1 .3 1.3.7L9.2 3h8.2c.9 0 1.6.7 1.6 1.6v8.8c0 .9-.7 1.6-1.6 1.6H2.6C1.7 15 1 14.3 1 13.4V2.6z' fill='%23f2c94c' stroke='%23c19a24'/><path d='M1 5.4h18v8c0 .9-.7 1.6-1.6 1.6H2.6C1.7 15 1 14.3 1 13.4v-8z' fill='%23fbe7a1' stroke='%23c19a24'/></svg>") center/contain no-repeat;
+}
+#docsJstree.jstree-default .jstree-hovered { background: #f4f5f6; box-shadow: none; }
+#docsJstree.jstree-default .jstree-clicked { background: #e8f1ff; box-shadow: inset 0 0 0 1px #9dc0f5; color: var(--ink); font-weight: 700; }
+#docsJstree.jstree-default .jstree-search { font-style: normal; background: #fff3b0; color: var(--ink); }
+#docsJstree.jstree-default .jstree-node { min-width: 0; }
+#docsJstree.jstree-default .jstree-anchor { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#docsJstree.jstree-default li.iwjt-hidden > .jstree-anchor { opacity: .55; font-style: italic; }
+/* 노드 옆 자료 수 배지 */
+#docsJstree.jstree-default .jstree-anchor > [data-count] { display: inline-block; }
+#docsJstree.jstree-default .jstree-anchor::after {
+  content: attr(data-count); margin-left: 6px; padding: 0 5px; border-radius: 9px;
+  background: #eef0f3; color: var(--muted); font-size: 10.5px; font-weight: 600;
+  font-variant-numeric: tabular-nums; vertical-align: 1px;
+}
+#docsJstree.jstree-default .jstree-anchor[data-count="0"]::after { content: "0"; opacity: .55; }
+.docs-jstree-admin { max-height: 620px; overflow-y: auto; margin-top: 8px;
+  border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+.docs-tree .docs-jstree-aside { max-height: calc(100vh - 40px); }
+.docs-tree #docsJstree { max-height: calc(100vh - 190px); overflow-y: auto; }
+@media (max-width: 900px) {
+  .docs-tree #docsJstree { max-height: 320px; }
+  .docs-jstree-admin { max-height: 340px; }
+}

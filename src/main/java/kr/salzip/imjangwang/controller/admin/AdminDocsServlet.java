@@ -64,6 +64,7 @@ public class AdminDocsServlet extends AdminBaseServlet {
         req.setAttribute("pageTitle", "자료 관리");
         req.setAttribute("tree", docsService.adminTree());
         req.setAttribute("flatFolders", docsService.flattenAdminTree());
+        req.setAttribute("docsTreeJson", docsService.treeJson(true));
         req.setAttribute("docs", docs);
         req.setAttribute("docTotal", docs.size());
         req.setAttribute("publishedTotal", docsService.countPublished());
