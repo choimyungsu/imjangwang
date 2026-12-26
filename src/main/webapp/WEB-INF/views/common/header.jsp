@@ -108,6 +108,9 @@
         <li class="${fn:startsWith(currentPath, '/road') ? 'is-active' : ''}">
           <a href="<c:out value='${ctx}'/>/road">도로보기</a>
         </li>
+        <li class="${fn:startsWith(currentPath, '/archive') ? 'is-active' : ''}">
+          <a href="<c:out value='${ctx}'/>/archive">자료</a>
+        </li>
       </ul>
     </div>
   </nav>

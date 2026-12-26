@@ -28,6 +28,7 @@
 | `/road/{id}` | 특정 도로만 열기 (비공개·없는 도로는 전체 보기로) |
 | `/api/road/roads` | **도로 공개 API** (JSON, no-store) — 공개 도로의 선형 좌표·지점·기간대별 사진 |
 | `/api/metro/lines?ids=` | **전철노선 공개 API** (JSON, no-store) — 공개 노선·역·환승·구간곡선·장래연장 좌표. `ids=1,3` 로 특정 노선만 조회 가능 |
+| `/archive` | **자료** — 좌측 약 20% 폴더 트리 + 우측 80% 자료 본문. 폴더별 공개 자료 목록, `?folder=ID` 로 폴더별 목록, `?doc=ID` 로 자료 본문(HTML) 열람. 관리자 로그인 시 트리 상단에 `자료 관리` 링크 표시 |
 | `/sitemap` | **사이트맵 (화면 UI)** — 분야(카테고리) 트리를 들여쓰기 목록으로 펼쳐 보여주는 사람용 사이트맵. 분야별 공개 콘텐츠 수(하위 포함) · 모니터링 뱃지 · 최근 콘텐츠 30건 · 바로가기(홈/전체소식/시세/전철노선보기/도로보기/통합검색) |
 | `/sitemap.xml`, `/robots.txt` | SEO (관리자 영역 자동 제외) — XML 사이트맵은 검색 로봇용으로 그대로 유지 |
 | `/media/{yyyy}/{MM}/{file}` | 업로드 파일 서빙 (Range 지원, 웹루트 밖 저장) |
@@ -45,6 +46,9 @@
 | `/admin/metro/new`, `/edit?id=` | 전철노선 등록·수정 — 기본정보·색상·방향표기·장래연장 + **역 목록 텍스트(파이프 구분)**, 저장 시 역·환승·구간곡선·연장좌표 함께 교체 |
 | `/admin/road` | **도로 관리** — 등록 도로 목록 (지점/사진 수·선형 점수·공개/비공개 전환·삭제, 지도 바로가기) |
 | `/admin/road/new`, `/edit?id=` | 도로 등록·수정 — 도로명·짧은이름·도로코드·정렬·대표색/테두리색·**공사기간(날짜 또는 직접표기)**·접속도로·시행사·설명·공개. 수정 화면에는 지점·기간대·사진 수 요약 표시 |
+| `/admin/docs` | **자료 관리** — 좌측 폴더 트리(하위 폴더 추가·수정·삭제, 숨김 폴더, 폴더별 자료 수) + 우측 자료 목록(상태·수정일·편집/보기/삭제) |
+| `/admin/docs/folder`, `/admin/docs/folder?parentId=` | 폴더 등록·수정 (상위 폴더 지정 시 depth 자동 계산, 공개/숨김) |
+| `/admin/docs/new`, `/admin/docs/edit?docId=` | 자료 등록·수정 — HTML 파일 불러오기/드래그앤드롭(브라우저에서 읽어 편집창에 삽입), HTML 원문 편집, **미리보기(Shadow DOM)** · **비주얼 편집(contentEditable)** |
 | `/admin/settings` | 사이트 설정 + 비밀번호 변경 |
 | `/admin/upload` | 파일 업로드 API (AJAX, JSON 응답) |
 
@@ -541,6 +545,22 @@ imjangwang/
             ├── network/network-kakao.html   # 전철노선보기 원본 (서블릿이 키 주입 후 서빙)
             └── network/road-kakao.html      # 도로보기 원본 (서블릿이 키·관리자 정보 주입 후 서빙)
 ```
+
+---
+
+## 자료 메뉴 (`/archive`, 관리자 `/admin/docs`)
+
+지역 개발 관련 문서·지침·고시 같은 **HTML 형태 자료를 폴더 트리로 정리해 열람하는 아카이브**입니다.
+
+- **화면 구성**: 좌측 약 20% (`aside.docs-tree`, sticky 트리) · 우측 약 80% (`section.docs-main`, 자료 본문/목록). 900px 이하에서는 1단으로 접힘.
+- **폴더 트리**: `iw_doc_folder` 자기참조(N단계). 관리자만 CRUD 가능 (`/admin/docs`) — 하위 폴더 추가, 이름·설명·정렬·공개/숨김, 삭제 시 **하위 트리까지 soft delete**. `depth` 는 저장 시 자동 계산.
+- **자료**: `iw_doc.folder_id` (폴더 삭제 시 소프트 삭제된 폴더는 공개 트리에서 제외). 상태 `PUBLISHED` / `DRAFT` / `PRIVATE`, 공개 화면은 `PUBLISHED` 만 노출.
+- **HTML 업로드/편집**: 서버 업로드 없이 브라우저 `FileReader` 로 `.html` 파일을 읽어 편집창(textarea)에 삽입하고, 제목이 비어 있으면 `<title>` 에서 자동 채움. 이후 자유롭게 편집.
+- **미리보기 / 비주얼 편집**: `Shadow DOM` 으로 사이트 CSS 간섭 없이 미리보기, `contentEditable` 로 직접 편집하면 textarea 로 되돌려 반영.
+- **저장 시 정규화**: `HtmlSanitizer.clean()` (jsoup `Safelist.relaxed()` + `figure/figcaption/mark/del/ins/hr/s`, iframe 제거, `img` 에 `loading=lazy`, 외부 링크 `target=_blank rel=noopener noreferrer nofollow`).
+- **공개 URL 은 `/archive`** — `/docs` 는 Tomcat 기본 문서 웹앱(`webapps/docs`)과 겹쳐 302 로 튕기므로 이름을 바꿨습니다. 관리자 URL 은 `/admin/docs` 그대로입니다.
+- 관련 파일: `database/12_docs_schema.sql`, `controller/DocsServlet.java`, `controller/admin/AdminDocsServlet.java`, `service/DocsService.java`, `dao/DocFolderDao.java`, `dao/DocDao.java`, `model/DocFolder.java`, `model/Doc.java`,
+  뷰 `WEB-INF/views/docs/index.jsp` · `views/admin/docs-list.jsp` · `docs-form.jsp` · `docs-folder-form.jsp`, 스타일 `style.css` 의 `.docs-*` / `.doc-*` 블록.
 
 ---
 
